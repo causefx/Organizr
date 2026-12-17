@@ -457,6 +457,7 @@ trait OIDCFunctions
 		// Create Organizr token
 		$this->createToken($user['username'], $user['email'], $this->config['rememberMeDays']);
 		$this->setLoggerChannel('OIDC')->info('OIDC login successful: ' . $user['username']);
+		$this->ssoCheckOIDC($user, $userInfo);
 		return $user;
 	}
 
