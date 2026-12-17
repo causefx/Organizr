@@ -6672,8 +6672,8 @@ class Organizr
 	{
 		try {
 			if (!empty($this->config['jellyfinURL']) && !empty($this->config['jellyfinToken'])) {
-				$url = $this->qualifyURL($this->config['jellyfinURL']) . '/Users?api_key=' . $this->config['jellyfinToken'];
-				$headers = array();
+				$url = $this->qualifyURL($this->config['jellyfinURL']) . '/Users';
+				$headers = $this->jellyfinApiHeaders();
 				$response = Requests::get($url, $headers);
 				if ($response->success) {
 					$users = json_decode($response->body, true);
