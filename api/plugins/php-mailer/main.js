@@ -217,7 +217,7 @@ $(document).on("click", "#minimize-users-list, .unhide-user-list", function(e) {
 function addForgotPassword(){
 	var item = '';
 	if(activeInfo.plugins["PHPMAILER-enabled"] == true){
-		if (activeInfo.user.loggedin === false) {
+		if (activeInfo.user.loggedin === false && !$('#login-links .login-link-forgot').length) {
 			item = `<a href="javascript:void(0)" id="to-recover" class="text-dark pull-right"><i class="fa fa-lock m-r-5"></i> <span lang="en">Forgot pwd?</span></a>`;
 			$('.remember-me').after(item);
 		}
