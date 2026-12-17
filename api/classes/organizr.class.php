@@ -2641,8 +2641,9 @@ class Organizr
 			],
 			'Jellyfin' => [
 				$this->settingsOption('url', 'jellyfinURL', ['label' => 'Jellyfin API URL', 'help' => 'Please make sure to use the local address to the API']),
-				$this->settingsOption('url', 'jellyfinSSOURL', ['label' => 'Jellyfin SSO URL', 'help' => 'Please make sure to use the same (sub)domain to access Jellyfin as Organizr\'s']),
+				$this->settingsOption('url', 'jellyfinSSOURL', ['label' => 'Jellyfin SSO URL', 'help' => 'The public URL you open Jellyfin at. A different subdomain of Organizr\'s parent domain works (e.g. jellyfin.example.com next to homepage.example.com) once the Organizr SSO bridge is loaded in Jellyfin. See contrib/jellyfin/README.md']),
 				$this->settingsOption('enable', 'ssoJellyfin'),
+				$this->settingsOption('html', 'Jellyfin SSO Bridge', ['label' => 'Different subdomain?', 'html' => '<span lang="en">Install the Organizr SSO plugin in Jellyfin, or load the bridge script in Jellyfin web yourself, so it can pick up the Organizr session:</span><br/><a href="https://github.com/joshlove007/jellyfin-plugin-organizr-sso" target="_blank" rel="noopener">Organizr SSO plugin</a> &middot; <a href="' . htmlspecialchars($this->getServerPath()) . 'js/jellyfin-sso-bridge.js" target="_blank">js/jellyfin-sso-bridge.js</a>']),
 			],
 			'Komga' => [
 				$this->settingsOption('url', 'komgaURL'),
