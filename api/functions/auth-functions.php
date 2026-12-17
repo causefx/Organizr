@@ -272,6 +272,25 @@ trait AuthFunctions
 		return false;
 	}
 
+	/**
+	 * Look up the LDAP entry for a login name: by DN first (prefix/suffix style), then by the
+	 * usual login attributes so sAMAccountName, UPN and email logins also resolve.
+	 */
+	public function findLDAPUserRecord($provider, $username)
+	{
+		$accountDN = ($this->config['authBackendHostPrefix'] ?: '') . $username . ($this->config['authBackendHostSuffix'] ?: '');
+		if (strpos($accountDN, '=') !== false) {
+			try {
+				return $provider->search()->findByDnOrFail($accountDN);
+			} catch (Adldap\Models\ModelNotFoundException $e) {
+				// Fall through to an attribute search
+			}
+		}
+		$login = (strpos($username, '\\') !== false) ? substr(strrchr($username, '\\'), 1) : $username;
+		$value = ldap_escape($login, '', LDAP_ESCAPE_FILTER);
+		return $provider->search()->rawFilter('(|(sAMAccountName=' . $value . ')(userPrincipalName=' . $value . ')(mail=' . $value . ')(uid=' . $value . '))')->first();
+	}
+
 	// Pass credentials to LDAP backend
 	public function plugin_auth_ldap($username, $password)
 	{
@@ -323,14 +342,15 @@ trait AuthFunctions
 				$provider = $ad->connect();
 				//prettyPrint($provider);
 				if ($provider->auth()->attempt($username, $password)) {
+					$email = null;
 					try {
 						// Try and get email from LDAP server
-						$accountDN = ((empty($this->config['authBackendHostPrefix'])) ? null : $this->config['authBackendHostPrefix']) . $username . ((empty($this->config['authBackendHostSuffix'])) ? null : $this->config['authBackendHostSuffix']);
-						$record = $provider->search()->findByDnOrFail($accountDN);
-						$email = $record->getFirstAttribute('mail');
-					} catch (Adldap\Models\ModelNotFoundException $e) {
-						// Record wasn't found!
-						$email = null;
+						$record = $this->findLDAPUserRecord($provider, $username);
+						if ($record) {
+							$email = $record->getFirstAttribute('mail');
+						}
+					} catch (Exception $e) {
+						$this->setLoggerChannel('LDAP')->debug('Could not read LDAP user details: ' . $e->getMessage());
 					}
 					// Passed.
 					return array(
