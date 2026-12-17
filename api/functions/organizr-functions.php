@@ -711,8 +711,8 @@ trait OrganizrFunctions
 		$buttons = '';
 		$providers = $this->getEnabledOIDCProviders();
 		foreach ($providers as $provider => $config) {
-			$name = htmlspecialchars($this->config[$config['configPrefix'] . 'Name'] ?? ucfirst($provider));
-			$buttons .= '<a href="javascript:void(0)" onclick="oidcStart(\'' . htmlspecialchars($provider) . '\')" class="btn btn-lg btn-block text-uppercase waves-effect waves-light bg-oidc-' . htmlspecialchars($provider) . ' text-white"> <span>Login with ' . $name . '</span><i aria-hidden="true" class="mdi mdi-account-key m-l-5"></i> </a>';
+			$name = htmlspecialchars($this->config[$config['configPrefix'] . 'Name'] ?? ($config['label'] ?? ucfirst($provider)));
+			$buttons .= '<a href="javascript:void(0)" onclick="oidcStart(\'' . htmlspecialchars($provider) . '\')" class="btn btn-lg btn-block text-uppercase waves-effect waves-light bg-oidc-' . htmlspecialchars($provider) . ' text-white"> <span>Login with ' . $name . '</span><i aria-hidden="true" class="mdi ' . $this->getOIDCProviderIcon($provider) . ' m-l-5"></i> </a>';
 		}
 		if (!$buttons) {
 			return '';
