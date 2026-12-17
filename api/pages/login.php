@@ -9,6 +9,12 @@ function get_page_login($Organizr)
 		return false;
 	}
 	$hideOrganizrLogin = ($Organizr->checkoAuth()) ? 'collapse' : 'collapse in';
+	$oidcLoginLayout = $Organizr->getOIDCLoginLayout();
+	$ssoFirst = $oidcLoginLayout !== 'classic';
+	if ($ssoFirst) {
+		$hideOrganizrLogin = 'collapse';
+	}
+	$usernameAutofocus = $ssoFirst ? '' : 'autofocus';
 	$hideOrganizrLoginHeader = ($Organizr->checkoAuthOnly()) ? 'hidden' : '';
 	$hideOrganizrLoginHeader2 = ($Organizr->checkoAuth()) ? '' : 'hidden';
 	$hideOrganizrRecoveryPassword = ($Organizr->config['disableRecoverPass']) ? 'hidden' : '';
@@ -19,7 +25,7 @@ function get_page_login($Organizr)
 		$provider = $Organizr->getAutoRedirectProvider();
 		$oidcAutoRedirectScript = '
 // OIDC Auto-redirect
-if (!window.location.hash.includes("noredirect") && !sessionStorage.getItem("oidc_no_redirect")) {
+if (!window.location.hash.includes("noredirect") && !window.location.hash.includes("local") && !sessionStorage.getItem("oidc_no_redirect")) {
 	window.location.href = "api/v2/oidc/' . htmlspecialchars($provider) . '/authorize";
 }
 ';
@@ -30,6 +36,18 @@ if(activeInfo.settings.login.rememberMe){
 	$(\'#checkbox-login\').prop(\'checked\',true);
 }
 ' . $oidcAutoRedirectScript . '
+function toggleLocalLogin(show) {
+	var $panel = $(\'#organizr-login-collapse\');
+	var open = (typeof show === \'boolean\') ? show : !$panel.hasClass(\'in\');
+	$(\'#local-login-toggle\').removeClass(\'hidden\');
+	$(\'#local-login-chevron\').toggleClass(\'mdi-chevron-down\', !open).toggleClass(\'mdi-chevron-up\', open);
+	$panel.one(\'shown.bs.collapse\', function () {
+		$(\'#login-username-Input\').focus();
+	}).collapse(open ? \'show\' : \'hide\');
+}
+if (' . ($ssoFirst ? 'true' : 'false') . ' && window.location.hash.includes("local")) {
+	setTimeout(function () { toggleLocalLogin(true); }, 0);
+}
 </script>
 <section id="wrapper" class="login-register">
 	<div class="login-box login-sidebar animated slideInRight">
@@ -63,6 +81,9 @@ if(activeInfo.settings.login.rememberMe){
 					</div>
 				</div>
 				<div class="panel-group" id="login-panels" data-type="accordion" aria-multiselectable="true" role="tablist">
+					<!-- OIDC PRIMARY LOGIN -->
+					' . $Organizr->showOIDCPrimary() . '
+					<!-- END OIDC PRIMARY LOGIN -->
 					<!-- ORGANIZR LOGIN -->
 					<div class="panel">
 						<div class="panel-heading bg-org ' . $hideOrganizrLoginHeader . ' ' . $hideOrganizrLoginHeader2 . '" id="organizr-login-heading" role="tab">
@@ -77,7 +98,7 @@ if(activeInfo.settings.login.rememberMe){
 							
 								<div class="form-group">
 									<div class="col-xs-12">
-										<input id="login-username-Input" class="form-control" name="username" type="text" required="" placeholder="Username" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" lang="en" autofocus>
+										<input id="login-username-Input" class="form-control" name="username" type="text" required="" placeholder="Username" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" lang="en" ' . $usernameAutofocus . '>
 									</div>
 								</div>
 								<div class="form-group">
@@ -116,6 +137,7 @@ if(activeInfo.settings.login.rememberMe){
 					' . $Organizr->showoAuthOIDC() . '
 					<!-- END OIDC SSO LOGIN -->
 				</div>
+				' . $Organizr->showLoginLinks() . '
 			</form>
 			<form class="form-horizontal form-material hidden" id="registerForm" onsubmit="return false;">
 				<div class="form-group m-t-40">

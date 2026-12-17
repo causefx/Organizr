@@ -653,9 +653,37 @@ trait OrganizrFunctions
 
 	public function showLogin()
 	{
-		if ($this->config['hideRegistration'] == false) {
+		if ($this->config['hideRegistration'] == false && $this->getLoginLinkUrl('loginRegisterUrl') === '') {
 			return '<p><span lang="en">Don\'t have an account?</span><a href="#" class="text-primary m-l-5 to-register"><b lang="en">Sign Up</b></a></p>';
 		}
+	}
+
+	public function getLoginLinkUrl($key)
+	{
+		$url = trim((string)($this->config[$key] ?? ''));
+		return preg_match('#^https?://#i', $url) ? $url : '';
+	}
+
+	/**
+	 * Admin-configured password reset and registration links, shown under the sign-in options
+	 */
+	public function showLoginLinks()
+	{
+		$links = [
+			['loginResetUrl', 'loginResetText', 'Forgot your password?', 'mdi-lock', 'login-link-forgot'],
+			['loginRegisterUrl', 'loginRegisterText', 'Create an account', 'mdi-account-plus', 'login-link-register'],
+		];
+		$target = ($this->config['loginLinksNewTab'] ?? true) ? ' target="_blank" rel="noopener"' : '';
+		$html = '';
+		foreach ($links as [$urlKey, $textKey, $defaultText, $icon, $class]) {
+			$url = $this->getLoginLinkUrl($urlKey);
+			if ($url === '') {
+				continue;
+			}
+			$text = trim((string)($this->config[$textKey] ?? '')) ?: $defaultText;
+			$html .= '<a href="' . htmlspecialchars($url) . '"' . $target . ' class="login-link ' . $class . ' text-muted"><i class="mdi ' . $icon . ' m-r-5"></i><span lang="en">' . htmlspecialchars($text) . '</span></a>';
+		}
+		return $html ? '<div id="login-links" class="text-center m-t-15">' . $html . '</div>' : '';
 	}
 
 	public function checkoAuth()
@@ -706,14 +734,51 @@ trait OrganizrFunctions
 		return '<a href="javascript:void(0)" class="text-center db ' . $showLogo . '" id="login-logo">' . $html . '</a>';
 	}
 
-	public function showoAuthOIDC()
+	public function getOIDCLoginLayout()
+	{
+		$layout = $this->config['oidcLoginLayout'] ?? 'classic';
+		if (!in_array($layout, ['classic', 'sso_first', 'sso_only'], true) || empty($this->getEnabledOIDCProviders())) {
+			return 'classic';
+		}
+		return $layout;
+	}
+
+	public function buildOIDCButtons()
 	{
 		$buttons = '';
-		$providers = $this->getEnabledOIDCProviders();
-		foreach ($providers as $provider => $config) {
+		foreach ($this->getEnabledOIDCProviders() as $provider => $config) {
+			$provider = htmlspecialchars($provider);
 			$name = htmlspecialchars($this->config[$config['configPrefix'] . 'Name'] ?? ($config['label'] ?? ucfirst($provider)));
-			$buttons .= '<a href="javascript:void(0)" onclick="oidcStart(\'' . htmlspecialchars($provider) . '\')" class="btn btn-lg btn-block text-uppercase waves-effect waves-light bg-oidc-' . htmlspecialchars($provider) . ' text-white"> <span>Login with ' . $name . '</span><i aria-hidden="true" class="mdi ' . $this->getOIDCProviderIcon($provider) . ' m-l-5"></i> </a>';
+			$buttons .= '<a href="javascript:void(0)" onclick="oidcStart(\'' . $provider . '\')" class="btn btn-lg btn-block text-uppercase waves-effect waves-light oidc-login-button bg-oidc-' . $provider . ' text-white"><i aria-hidden="true" class="mdi ' . $this->getOIDCProviderIcon($provider) . ' m-r-10"></i><span lang="en">Sign in with</span> ' . $name . '</a>';
 		}
+		return $buttons;
+	}
+
+	public function showOIDCPrimary()
+	{
+		$layout = $this->getOIDCLoginLayout();
+		if ($layout === 'classic') {
+			return '';
+		}
+		$toggleHidden = ($layout === 'sso_only') ? 'hidden' : '';
+		return '
+		<div id="oidc-primary-login" class="m-b-20">
+			' . $this->buildOIDCButtons() . '
+		</div>
+		<div id="local-login-toggle" class="text-center m-b-15 ' . $toggleHidden . '">
+			<a href="javascript:void(0)" class="text-muted" onclick="toggleLocalLogin()">
+				<i class="mdi mdi-account m-r-5"></i><span lang="en">Sign in with a local account</span><i class="mdi mdi-chevron-down m-l-5" id="local-login-chevron"></i>
+			</a>
+		</div>
+		';
+	}
+
+	public function showoAuthOIDC()
+	{
+		if ($this->getOIDCLoginLayout() !== 'classic') {
+			return '';
+		}
+		$buttons = $this->buildOIDCButtons();
 		if (!$buttons) {
 			return '';
 		}
