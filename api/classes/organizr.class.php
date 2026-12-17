@@ -2656,18 +2656,12 @@ class Organizr
 			'OIDC Global' => [
 				$this->settingsOption('enable', 'oidcEnabled', ['label' => 'Enable OIDC Authentication']),
 				$this->settingsOption('switch', 'oidcAutoRedirect', ['label' => 'Auto-Redirect to OIDC', 'help' => 'Automatically redirect to OIDC provider on login page (add #noredirect to URL to bypass)']),
-				$this->settingsOption('select', 'oidcAutoRedirectProvider', ['label' => 'Auto-Redirect Provider', 'options' => [
-					['name' => 'None', 'value' => ''],
-					['name' => 'Authentik', 'value' => 'authentik'],
-					['name' => 'Keycloak', 'value' => 'keycloak'],
-					['name' => 'PocketID', 'value' => 'pocketid'],
-					['name' => 'Zitadel', 'value' => 'zitadel'],
-				]]),
+				$this->settingsOption('select', 'oidcAutoRedirectProvider', ['label' => 'Auto-Redirect Provider', 'options' => $this->getOIDCProviderSelectOptions()]),
 				$this->settingsOption('url', 'oidcAutoRedirectLogoutUrl', ['label' => 'Custom Logout URL', 'help' => 'Redirect to this URL after logout (e.g., OIDC provider logout endpoint)']),
 				$this->settingsOption('blank'),
 				$this->settingsOption('switch', 'oidcAutoCreateUsers', ['label' => 'Auto-Create Users', 'help' => 'Automatically create users on first OIDC login']),
 				$this->settingsOption('switch', 'oidcLinkExistingUsers', ['label' => 'Link Existing Users', 'help' => 'Link OIDC accounts to existing Organizr users by email']),
-				$this->settingsOption('switch', 'oidcUpdateGroupsOnLogin', ['label' => 'Update Groups on Login', 'help' => 'Re-sync group membership from OIDC on each login']),
+				$this->settingsOption('switch', 'oidcUpdateGroupsOnLogin', ['label' => 'Update Groups on Login', 'help' => 'Re-sync group membership from OIDC on each login. Providers can override this on their own tab.']),
 				$this->settingsOption('select', 'oidcDefaultGroupId', ['label' => 'Default Group', 'help' => 'Group assigned to new OIDC users if no mapping matches', 'options' => $this->groupSelect()]),
 				$this->settingsOption('blank'),
 				$this->settingsOption('input', 'oidcGroupClaimName', ['label' => 'Group Claim Name', 'placeholder' => 'groups', 'help' => 'JWT claim containing user groups']),
@@ -2676,7 +2670,33 @@ class Organizr
 					['name' => 'Highest Privilege (lowest ID)', 'value' => 'highest_privilege'],
 					['name' => 'Lowest Privilege (highest ID)', 'value' => 'lowest_privilege'],
 				]]),
-				$this->settingsOption('textbox', 'oidcGroupMappings', ['label' => 'Group Mappings (JSON)', 'help' => 'Map OIDC groups to Organizr group IDs. Example: {"oidc-admins": 0, "oidc-users": 3}']),
+				$this->settingsOption('textbox', 'oidcGroupMappings', ['label' => 'Default Group Mappings (JSON)', 'help' => 'Used by providers that do not set their own. Map OIDC groups to Organizr group IDs. Example: {"oidc-admins": 0, "oidc-users": 3}. Matching ignores case and DOMAIN\\ or @domain parts of group names.']),
+			],
+			'OIDC: Entra ID' => [
+				$this->settingsOption('enable', 'oidcEntraEnabled', ['label' => 'Enable Microsoft Entra ID']),
+				$this->settingsOption('input', 'oidcEntraName', ['label' => 'Display Name', 'placeholder' => 'Microsoft']),
+				$this->settingsOption('input', 'oidcEntraTenantId', ['label' => 'Directory (tenant) ID', 'placeholder' => '00000000-0000-0000-0000-000000000000', 'help' => 'From the app registration Overview page. Used to build the discovery URL.']),
+				$this->settingsOption('input', 'oidcEntraClientId', ['label' => 'Application (client) ID']),
+				$this->settingsOption('password', 'oidcEntraClientSecret', ['label' => 'Client Secret', 'help' => 'Use the secret Value, not the Secret ID']),
+				$this->settingsOption('input', 'oidcEntraScopes', ['label' => 'Scopes', 'placeholder' => 'openid,profile,email']),
+				$this->settingsOption('input', 'oidcEntraGroupClaim', ['label' => 'Group Claim Override', 'placeholder' => 'groups', 'help' => 'Entra sends group object IDs unless Token configuration emits sAMAccountName or cloud display names. Map those values in OIDC Global > Group Mappings. Set this to "roles" to use App Roles instead.']),
+				$this->settingsOption('url', 'oidcEntraDiscoveryUrl', ['label' => 'Discovery URL Override', 'placeholder' => 'https://login.microsoftonline.com/{tenant}/v2.0/.well-known/openid-configuration', 'help' => 'Leave empty to build it from the tenant ID']),
+				$this->settingsOption('html', 'Entra Redirect URI', ['label' => 'Redirect URI', 'html' => '<span lang="en">Add this as a Web redirect URI on the app registration:</span><br/><code>' . htmlspecialchars($this->getOIDCRedirectUri('entra')) . '</code>']),
+				...$this->oidcProviderGroupSettings('oidcEntra'),
+				$this->settingsOption('button', 'testOIDCEntra', ['label' => 'Test Connection', 'icon' => 'fa fa-plug', 'text' => 'Test', 'attr' => 'onclick="testOIDCConnection(\'entra\')"']),
+			],
+			'OIDC: Synology' => [
+				$this->settingsOption('enable', 'oidcSynologyEnabled', ['label' => 'Enable Synology SSO']),
+				$this->settingsOption('input', 'oidcSynologyName', ['label' => 'Display Name', 'placeholder' => 'Synology']),
+				$this->settingsOption('url', 'oidcSynologyDiscoveryUrl', ['label' => 'Discovery URL', 'placeholder' => 'https://nas.example.com/sso/webman/sso/.well-known/openid-configuration', 'help' => 'SSO Server > Service > OIDC > Well-known URL']),
+				$this->settingsOption('input', 'oidcSynologyClientId', ['label' => 'Application ID', 'help' => 'SSO Server > Application > add an OIDC application']),
+				$this->settingsOption('password', 'oidcSynologyClientSecret', ['label' => 'Application Secret']),
+				$this->settingsOption('input', 'oidcSynologyScopes', ['label' => 'Scopes', 'placeholder' => 'openid,email,groups']),
+				$this->settingsOption('input', 'oidcSynologyGroupClaim', ['label' => 'Group Claim Override', 'placeholder' => 'groups', 'help' => 'Synology sends DSM group names (including domain/LDAP groups)']),
+				$this->settingsOption('html', 'Synology Redirect URI', ['label' => 'Redirect URI', 'html' => '<span lang="en">Use this as the redirect URI of the OIDC application in SSO Server:</span><br/><code>' . htmlspecialchars($this->getOIDCRedirectUri('synology')) . '</code>']),
+				$this->settingsOption('html', 'Synology DSM SSO', ['label' => 'Sign in to DSM too', 'override' => 12, 'html' => '<span lang="en">To have DSM sign in automatically after an Organizr login, add a Synology SSO application for DSM in SSO Server (redirect URI = your DSM address) and enable it under DSM Control Panel > Domain/LDAP > SSO Client > Synology SSO. DSM then signs in on its own whenever an SSO Server session exists. SSO Server can itself sign users in with DSM\'s other SSO options, such as Microsoft Entra ID.</span>']),
+				...$this->oidcProviderGroupSettings('oidcSynology'),
+				$this->settingsOption('button', 'testOIDCSynology', ['label' => 'Test Connection', 'icon' => 'fa fa-plug', 'text' => 'Test', 'attr' => 'onclick="testOIDCConnection(\'synology\')"']),
 			],
 			'OIDC: Authentik' => [
 				$this->settingsOption('enable', 'oidcAuthentikEnabled', ['label' => 'Enable Authentik']),
@@ -2686,6 +2706,7 @@ class Organizr
 				$this->settingsOption('password', 'oidcAuthentikClientSecret', ['label' => 'Client Secret']),
 				$this->settingsOption('input', 'oidcAuthentikScopes', ['label' => 'Scopes', 'placeholder' => 'openid,profile,email,groups']),
 				$this->settingsOption('input', 'oidcAuthentikGroupClaim', ['label' => 'Group Claim Override', 'placeholder' => 'groups', 'help' => 'Leave empty to use global setting']),
+				...$this->oidcProviderGroupSettings('oidcAuthentik'),
 				$this->settingsOption('button', 'testOIDCAuthentik', ['label' => 'Test Connection', 'icon' => 'fa fa-plug', 'text' => 'Test', 'attr' => 'onclick="testOIDCConnection(\'authentik\')"']),
 			],
 			'OIDC: Keycloak' => [
@@ -2696,6 +2717,7 @@ class Organizr
 				$this->settingsOption('password', 'oidcKeycloakClientSecret', ['label' => 'Client Secret']),
 				$this->settingsOption('input', 'oidcKeycloakScopes', ['label' => 'Scopes', 'placeholder' => 'openid,profile,email']),
 				$this->settingsOption('input', 'oidcKeycloakGroupClaim', ['label' => 'Group Claim Override', 'placeholder' => 'groups', 'help' => 'Leave empty to use global setting']),
+				...$this->oidcProviderGroupSettings('oidcKeycloak'),
 				$this->settingsOption('button', 'testOIDCKeycloak', ['label' => 'Test Connection', 'icon' => 'fa fa-plug', 'text' => 'Test', 'attr' => 'onclick="testOIDCConnection(\'keycloak\')"']),
 			],
 			'OIDC: PocketID' => [
@@ -2706,6 +2728,7 @@ class Organizr
 				$this->settingsOption('password', 'oidcPocketidClientSecret', ['label' => 'Client Secret']),
 				$this->settingsOption('input', 'oidcPocketidScopes', ['label' => 'Scopes', 'placeholder' => 'openid,profile,email']),
 				$this->settingsOption('input', 'oidcPocketidGroupClaim', ['label' => 'Group Claim Override', 'placeholder' => 'groups', 'help' => 'Leave empty to use global setting']),
+				...$this->oidcProviderGroupSettings('oidcPocketid'),
 				$this->settingsOption('button', 'testOIDCPocketid', ['label' => 'Test Connection', 'icon' => 'fa fa-plug', 'text' => 'Test', 'attr' => 'onclick="testOIDCConnection(\'pocketid\')"']),
 			],
 			'OIDC: Zitadel' => [
@@ -2716,8 +2739,24 @@ class Organizr
 				$this->settingsOption('password', 'oidcZitadelClientSecret', ['label' => 'Client Secret']),
 				$this->settingsOption('input', 'oidcZitadelScopes', ['label' => 'Scopes', 'placeholder' => 'openid,profile,email,urn:zitadel:iam:org:project:roles']),
 				$this->settingsOption('input', 'oidcZitadelGroupClaim', ['label' => 'Group Claim Override', 'placeholder' => 'urn:zitadel:iam:org:project:roles', 'help' => 'Zitadel uses a special claim format for roles']),
+				...$this->oidcProviderGroupSettings('oidcZitadel'),
 				$this->settingsOption('button', 'testOIDCZitadel', ['label' => 'Test Connection', 'icon' => 'fa fa-plug', 'text' => 'Test', 'attr' => 'onclick="testOIDCConnection(\'zitadel\')"']),
 			],
+		];
+	}
+
+	/**
+	 * Per-provider group settings, shown on each OIDC provider tab
+	 */
+	public function oidcProviderGroupSettings($prefix)
+	{
+		return [
+			$this->settingsOption('select', $prefix . 'UpdateGroupsOnLogin', ['label' => 'Update Groups on Login', 'help' => 'Overrides the OIDC Global setting for this provider', 'options' => [
+				['name' => 'Use OIDC Global setting', 'value' => 'global'],
+				['name' => 'On', 'value' => 'on'],
+				['name' => 'Off', 'value' => 'off'],
+			]]),
+			$this->settingsOption('textbox', $prefix . 'GroupMappings', ['label' => 'Group Mappings (JSON)', 'placeholder' => '{"group-name": 0}', 'help' => 'Map this provider\'s groups to Organizr group IDs. Leave empty to use the OIDC Global mappings. Matching ignores case and DOMAIN\\ or @domain parts of group names; the groups a provider sends are listed in the log after each sign-in.']),
 		];
 	}
 

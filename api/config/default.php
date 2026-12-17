@@ -783,6 +783,17 @@ return [
 	'oidcGroupMappings' => '{}',
 	'oidcGroupMappingMode' => 'first',
 	'oidcUpdateGroupsOnLogin' => false,
+	// OIDC Microsoft Entra ID Provider
+	'oidcEntraEnabled' => false,
+	'oidcEntraName' => 'Microsoft',
+	'oidcEntraTenantId' => '',
+	'oidcEntraClientId' => '',
+	'oidcEntraClientSecret' => '',
+	'oidcEntraDiscoveryUrl' => '',
+	'oidcEntraScopes' => 'openid,profile,email',
+	'oidcEntraGroupClaim' => '',
+	'oidcEntraGroupMappings' => '',
+	'oidcEntraUpdateGroupsOnLogin' => 'global',
 	// OIDC Authentik Provider
 	'oidcAuthentikEnabled' => false,
 	'oidcAuthentikName' => 'Authentik',
@@ -791,6 +802,8 @@ return [
 	'oidcAuthentikDiscoveryUrl' => '',
 	'oidcAuthentikScopes' => 'openid,profile,email,groups',
 	'oidcAuthentikGroupClaim' => '',
+	'oidcAuthentikGroupMappings' => '',
+	'oidcAuthentikUpdateGroupsOnLogin' => 'global',
 	// OIDC Keycloak Provider
 	'oidcKeycloakEnabled' => false,
 	'oidcKeycloakName' => 'Keycloak',
@@ -799,6 +812,8 @@ return [
 	'oidcKeycloakDiscoveryUrl' => '',
 	'oidcKeycloakScopes' => 'openid,profile,email',
 	'oidcKeycloakGroupClaim' => '',
+	'oidcKeycloakGroupMappings' => '',
+	'oidcKeycloakUpdateGroupsOnLogin' => 'global',
 	// OIDC PocketID Provider
 	'oidcPocketidEnabled' => false,
 	'oidcPocketidName' => 'PocketID',
@@ -807,6 +822,8 @@ return [
 	'oidcPocketidDiscoveryUrl' => '',
 	'oidcPocketidScopes' => 'openid,profile,email',
 	'oidcPocketidGroupClaim' => '',
+	'oidcPocketidGroupMappings' => '',
+	'oidcPocketidUpdateGroupsOnLogin' => 'global',
 	// OIDC Zitadel Provider
 	'oidcZitadelEnabled' => false,
 	'oidcZitadelName' => 'Zitadel',
@@ -815,4 +832,16 @@ return [
 	'oidcZitadelDiscoveryUrl' => '',
 	'oidcZitadelScopes' => 'openid,profile,email,urn:zitadel:iam:org:project:roles',
 	'oidcZitadelGroupClaim' => 'urn:zitadel:iam:org:project:roles',
+	'oidcZitadelGroupMappings' => '',
+	'oidcZitadelUpdateGroupsOnLogin' => 'global',
+	// OIDC Synology SSO Server Provider
+	'oidcSynologyEnabled' => false,
+	'oidcSynologyName' => 'Synology',
+	'oidcSynologyClientId' => '',
+	'oidcSynologyClientSecret' => '',
+	'oidcSynologyDiscoveryUrl' => '',
+	'oidcSynologyScopes' => 'openid,email,groups',
+	'oidcSynologyGroupClaim' => '',
+	'oidcSynologyGroupMappings' => '',
+	'oidcSynologyUpdateGroupsOnLogin' => 'global',
 ];
