@@ -658,6 +658,94 @@ trait OrganizrFunctions
 		}
 	}
 
+	/**
+	 * Only replace pictures Organizr picked itself (empty, Gravatar, group default or an earlier
+	 * sync) so a picture the user chose by hand is never overwritten.
+	 */
+	public function canSyncUserAvatar($currentImage, $alsoReplace = [])
+	{
+		if (!($this->config['syncUserAvatars'] ?? true)) {
+			return false;
+		}
+		$currentImage = (string)$currentImage;
+		return $currentImage === ''
+			|| stripos($currentImage, 'gravatar.com/') !== false
+			|| strpos($currentImage, 'plugins/images/groups/') === 0
+			|| strpos($currentImage, 'plugins/images/userAvatars/') === 0
+			|| in_array($currentImage, array_filter($alsoReplace), true)
+			|| $this->isMissingLocalImage($currentImage);
+	}
+
+	/**
+	 * A picture path on this server whose file no longer exists
+	 */
+	public function isMissingLocalImage($image)
+	{
+		if ($image === '' || preg_match('#^([a-z][a-z0-9+.-]*:|//)#i', $image)) {
+			return false;
+		}
+		$path = ltrim(strtok($image, '?#'), '/');
+		return strpos($path, '..') === false && !file_exists($this->root . DIRECTORY_SEPARATOR . $path);
+	}
+
+	/**
+	 * Store image bytes as the user's profile picture. Returns the new image URL or false.
+	 */
+	public function saveUserAvatar($user, $imageData)
+	{
+		if (empty($user['id']) || !is_string($imageData) || $imageData === '' || strlen($imageData) > 5242880) {
+			return false;
+		}
+		$info = @getimagesizefromstring($imageData);
+		$types = [IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', IMAGETYPE_GIF => 'gif', IMAGETYPE_WEBP => 'webp'];
+		if (!$info || !isset($types[$info[2]])) {
+			$this->setLoggerChannel('User')->debug('Ignoring profile picture that is not a supported image');
+			return false;
+		}
+		$folder = 'plugins' . DIRECTORY_SEPARATOR . 'images' . DIRECTORY_SEPARATOR . 'userAvatars' . DIRECTORY_SEPARATOR;
+		$path = $this->root . DIRECTORY_SEPARATOR . $folder;
+		if (!is_dir($path) && !@mkdir($path, 0755, true)) {
+			$this->setLoggerChannel('User')->warning('Could not create profile picture folder', ['path' => $path]);
+			return false;
+		}
+		$name = hash('sha256', ($this->config['organizrHash'] ?? '') . '|' . $user['id']);
+		$version = substr(md5($imageData), 0, 8);
+		$url = 'plugins/images/userAvatars/' . $name . '.' . $types[$info[2]] . '?v=' . $version;
+		if (($user['image'] ?? '') === $url) {
+			return $url;
+		}
+		foreach (glob($path . $name . '.*') ?: [] as $old) {
+			@unlink($old);
+		}
+		if (@file_put_contents($path . $name . '.' . $types[$info[2]], $imageData) === false) {
+			$this->setLoggerChannel('User')->warning('Could not write profile picture', ['path' => $path]);
+			return false;
+		}
+		$this->updateUserById($user['id'], ['image' => $url]);
+		$this->setLoggerChannel('User')->info('Updated profile picture', ['username' => $user['username'] ?? '']);
+		return $url;
+	}
+
+	/**
+	 * Download an image (e.g. an OIDC `picture` claim) and store it as the user's profile picture.
+	 */
+	public function saveUserAvatarFromUrl($user, $url, $headers = [])
+	{
+		if (!preg_match('#^https?://#i', (string)$url)) {
+			return false;
+		}
+		try {
+			$response = Requests::get($url, $headers, $this->requestOptions($url, 10000));
+			if ($response->success) {
+				return $this->saveUserAvatar($user, $response->body);
+			}
+			$this->setLoggerChannel('User')->debug('Profile picture request failed', ['status' => $response->status_code]);
+		} catch (Requests_Exception $e) {
+			$this->setLoggerChannel('User')->debug('Profile picture request failed: ' . $e->getMessage());
+		}
+		return false;
+	}
+
 	public function checkoAuth()
 	{
 		return $this->config['plexoAuth'] && $this->config['authBackend'] == 'plex' && $this->config['authType'] !== 'internal';
@@ -711,8 +799,8 @@ trait OrganizrFunctions
 		$buttons = '';
 		$providers = $this->getEnabledOIDCProviders();
 		foreach ($providers as $provider => $config) {
-			$name = htmlspecialchars($this->config[$config['configPrefix'] . 'Name'] ?? ucfirst($provider));
-			$buttons .= '<a href="javascript:void(0)" onclick="oidcStart(\'' . htmlspecialchars($provider) . '\')" class="btn btn-lg btn-block text-uppercase waves-effect waves-light bg-oidc-' . htmlspecialchars($provider) . ' text-muted"> <span>Login with ' . $name . '</span><i aria-hidden="true" class="mdi mdi-shield-key m-l-5"></i> </a>';
+			$name = htmlspecialchars($this->config[$config['configPrefix'] . 'Name'] ?? ($config['label'] ?? ucfirst($provider)));
+			$buttons .= '<a href="javascript:void(0)" onclick="oidcStart(\'' . htmlspecialchars($provider) . '\')" class="btn btn-lg btn-block text-uppercase waves-effect waves-light bg-oidc-' . htmlspecialchars($provider) . ' text-white"> <span>Login with ' . $name . '</span><i aria-hidden="true" class="mdi ' . $this->getOIDCProviderIcon($provider) . ' m-l-5"></i> </a>';
 		}
 		if (!$buttons) {
 			return '';
@@ -721,7 +809,7 @@ trait OrganizrFunctions
 		<div class="panel">
 			<div class="panel-heading bg-org" id="oidc-login-heading" role="tab">
 				<a class="panel-title" data-toggle="collapse" href="#oidc-login-collapse" data-parent="#login-panels" aria-expanded="false" aria-controls="oidc-login-collapse">
-					<i class="mdi mdi-shield-account"></i> &nbsp;
+					<i class="mdi mdi-account-key"></i> &nbsp;
 					<span class="text-uppercase fw300" lang="en">Single Sign-On</span>
 				</a>
 			</div>

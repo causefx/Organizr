@@ -2430,7 +2430,9 @@ class Organizr
 				$this->settingsOption('html', null, ['class' => 'ldapAuth switchAuth', 'label' => 'Account DN', 'html' => '<span id="accountDN" class="ldapAuth switchAuth">' . $this->config['authBackendHostPrefix'] . 'TestAcct' . $this->config['authBackendHostSuffix'] . '</span>']),
 				$this->settingsOption('blank', null, ['class' => 'ldapAuth switchAuth']),
 				$this->settingsOption('switch', 'ldapSSL', ['class' => 'ldapAuth switchAuth', 'label' => 'Enable LDAP SSL', 'help' => 'This will enable the use of SSL for LDAP connections']),
-				$this->settingsOption('switch', 'ldapSSL', ['class' => 'ldapAuth switchAuth', 'label' => 'Enable LDAP TLS', 'help' => 'This will enable the use of TLS for LDAP connections']),
+				$this->settingsOption('switch', 'ldapTLS', ['class' => 'ldapAuth switchAuth', 'label' => 'Enable LDAP TLS', 'help' => 'This will enable the use of TLS for LDAP connections']),
+				$this->settingsOption('switch', 'syncUserAvatars', ['class' => 'ldapAuth switchAuth', 'label' => 'Sync Profile Pictures', 'help' => 'Use the thumbnailPhoto (Active Directory) or jpegPhoto attribute as the profile picture on each login. Pictures you set by hand are kept.']),
+				$this->settingsOption('switch', 'syncUserAvatarsFromDirectory', ['class' => 'ldapAuth switchAuth', 'label' => 'Directory Pictures for All Sign-ins', 'help' => 'Also look up the picture here when someone signs in with SSO (OIDC) and the provider has none. Needs the bind account above. A scheduled refresh is under Settings > Cron.']),
 				$this->settingsOption('test', 'ldap', ['class' => 'ldapAuth switchAuth']),
 				$this->settingsOption('test', '', ['label' => 'Test Login', 'class' => 'ldapAuth switchAuth', 'text' => 'Test Login', 'attr' => 'onclick="showLDAPLoginTest()"']),
 				$this->settingsOption('url', 'embyURL', ['class' => 'embyAuth switchAuth', 'label' => 'Emby URL', 'help' => 'Please make sure to use local IP address and port - You also may use local dns name too.']),
@@ -2476,6 +2478,8 @@ class Organizr
 				$this->settingsOption('cron', 'autoUpdateCronSchedule'),
 				$this->settingsOption('enable', 'autoBackupCronEnabled', ['label' => 'Auto-Backup Organizr']),
 				$this->settingsOption('cron', 'autoBackupCronSchedule'),
+				$this->settingsOption('enable', 'avatarSyncCronEnabled', ['label' => 'Refresh Profile Pictures from Directory', 'help' => 'Updates every user\'s picture from the LDAP/Active Directory backend. Pictures set by hand are kept.']),
+				$this->settingsOption('cron', 'avatarSyncCronSchedule'),
 				$this->settingsOption('number', 'keepBackupsCountCron', ['label' => '# Backups Keep', 'help' => 'Number of backups to keep', 'attr' => 'min="1"']),
 				$this->settingsOption('folder', 'backupLocation', ['label' => 'Backup Save Path', 'help' => 'Folder path to save Organizr Backups - Please test before saving', 'value' => $this->getOrganizrBackupLocation()]),
 				$this->settingsOption('blank'),
@@ -2618,9 +2622,15 @@ class Organizr
 				$this->settingsOption('auth', 'ssoTautulliAuth'),
 				$this->settingsOption('enable', 'ssoTautulli'),
 			],
-			'Overseerr' => [
-				$this->settingsOption('url', 'overseerrURL'),
+			'Seerr / Overseerr' => [
+				$this->settingsOption('url', 'overseerrURL', ['help' => 'Address Organizr uses to reach Seerr/Overseerr. Seerr on its own subdomain works because the session cookie is set on the parent domain.']),
 				$this->settingsOption('token', 'overseerrToken'),
+				$this->settingsOption('select', 'overseerrAuthType', ['label' => 'Sign-in Method', 'help' => 'Auto-detect asks Seerr which media server it uses. Jellyfin/Emby signs in with the Organizr username and password, and uses Jellyfin Quick Connect for OIDC logins (needs the Jellyfin API key under SSO > Jellyfin).', 'options' => [
+					['name' => 'Auto-detect', 'value' => 'auto'],
+					['name' => 'Local / Plex (email + password)', 'value' => 'local'],
+					['name' => 'Jellyfin / Emby (username + password, Quick Connect for OIDC)', 'value' => 'jellyfin'],
+				]]),
+				$this->settingsOption('blank'),
 				$this->settingsOption('username', 'overseerrFallbackUser', ['label' => 'Overseerr Fallback Email', 'help' => 'DO NOT SET THIS TO YOUR ADMIN ACCOUNT. We recommend you create a local account as a "catch all" for when Organizr is unable to perform SSO.  Organizr will request a User Token based off of this user credentials']),
 				$this->settingsOption('password', 'overseerrFallbackPassword', ['label' => 'Overseerr Fallback Password']),
 				$this->settingsOption('enable', 'ssoOverseerr'),
@@ -2643,6 +2653,8 @@ class Organizr
 				$this->settingsOption('url', 'jellyfinURL', ['label' => 'Jellyfin API URL', 'help' => 'Please make sure to use the local address to the API']),
 				$this->settingsOption('url', 'jellyfinSSOURL', ['label' => 'Jellyfin SSO URL', 'help' => 'Please make sure to use the same (sub)domain to access Jellyfin as Organizr\'s']),
 				$this->settingsOption('enable', 'ssoJellyfin'),
+				$this->settingsOption('token', 'jellyfinToken', ['label' => 'Jellyfin API Key', 'help' => 'Only needed for OIDC logins. Create one under Jellyfin Dashboard > API Keys. Shared with the Jellyfin homepage item.']),
+				$this->settingsOption('switch', 'jellyfinOIDCQuickConnect', ['label' => 'SSO for OIDC Logins', 'help' => 'OIDC logins have no password to pass to Jellyfin, so Organizr approves a Quick Connect request for the matching Jellyfin user with the API key. Users are matched by UPN/email, the part before @, or display name. Quick Connect must be enabled in Jellyfin. Also used for Seerr when it signs in with Jellyfin.']),
 			],
 			'Komga' => [
 				$this->settingsOption('url', 'komgaURL'),
@@ -2656,18 +2668,13 @@ class Organizr
 			'OIDC Global' => [
 				$this->settingsOption('enable', 'oidcEnabled', ['label' => 'Enable OIDC Authentication']),
 				$this->settingsOption('switch', 'oidcAutoRedirect', ['label' => 'Auto-Redirect to OIDC', 'help' => 'Automatically redirect to OIDC provider on login page (add #noredirect to URL to bypass)']),
-				$this->settingsOption('select', 'oidcAutoRedirectProvider', ['label' => 'Auto-Redirect Provider', 'options' => [
-					['name' => 'None', 'value' => ''],
-					['name' => 'Authentik', 'value' => 'authentik'],
-					['name' => 'Keycloak', 'value' => 'keycloak'],
-					['name' => 'PocketID', 'value' => 'pocketid'],
-					['name' => 'Zitadel', 'value' => 'zitadel'],
-				]]),
+				$this->settingsOption('select', 'oidcAutoRedirectProvider', ['label' => 'Auto-Redirect Provider', 'options' => $this->getOIDCProviderSelectOptions()]),
 				$this->settingsOption('url', 'oidcAutoRedirectLogoutUrl', ['label' => 'Custom Logout URL', 'help' => 'Redirect to this URL after logout (e.g., OIDC provider logout endpoint)']),
 				$this->settingsOption('blank'),
 				$this->settingsOption('switch', 'oidcAutoCreateUsers', ['label' => 'Auto-Create Users', 'help' => 'Automatically create users on first OIDC login']),
 				$this->settingsOption('switch', 'oidcLinkExistingUsers', ['label' => 'Link Existing Users', 'help' => 'Link OIDC accounts to existing Organizr users by email']),
 				$this->settingsOption('switch', 'oidcUpdateGroupsOnLogin', ['label' => 'Update Groups on Login', 'help' => 'Re-sync group membership from OIDC on each login']),
+				$this->settingsOption('switch', 'syncUserAvatars', ['label' => 'Sync Profile Pictures', 'help' => 'Use the provider profile photo (Microsoft Graph for Entra ID, otherwise the picture claim) on each login. Pictures you set by hand are kept.']),
 				$this->settingsOption('select', 'oidcDefaultGroupId', ['label' => 'Default Group', 'help' => 'Group assigned to new OIDC users if no mapping matches', 'options' => $this->groupSelect()]),
 				$this->settingsOption('blank'),
 				$this->settingsOption('input', 'oidcGroupClaimName', ['label' => 'Group Claim Name', 'placeholder' => 'groups', 'help' => 'JWT claim containing user groups']),
@@ -2677,6 +2684,18 @@ class Organizr
 					['name' => 'Lowest Privilege (highest ID)', 'value' => 'lowest_privilege'],
 				]]),
 				$this->settingsOption('textbox', 'oidcGroupMappings', ['label' => 'Group Mappings (JSON)', 'help' => 'Map OIDC groups to Organizr group IDs. Example: {"oidc-admins": 0, "oidc-users": 3}']),
+			],
+			'OIDC: Entra ID' => [
+				$this->settingsOption('enable', 'oidcEntraEnabled', ['label' => 'Enable Microsoft Entra ID']),
+				$this->settingsOption('input', 'oidcEntraName', ['label' => 'Display Name', 'placeholder' => 'Microsoft']),
+				$this->settingsOption('input', 'oidcEntraTenantId', ['label' => 'Directory (tenant) ID', 'placeholder' => '00000000-0000-0000-0000-000000000000', 'help' => 'From the app registration Overview page. Used to build the discovery URL.']),
+				$this->settingsOption('input', 'oidcEntraClientId', ['label' => 'Application (client) ID']),
+				$this->settingsOption('password', 'oidcEntraClientSecret', ['label' => 'Client Secret', 'help' => 'Use the secret Value, not the Secret ID']),
+				$this->settingsOption('input', 'oidcEntraScopes', ['label' => 'Scopes', 'placeholder' => 'openid,profile,email,User.Read', 'help' => 'User.Read lets Organizr use your Microsoft profile photo']),
+				$this->settingsOption('input', 'oidcEntraGroupClaim', ['label' => 'Group Claim Override', 'placeholder' => 'groups', 'help' => 'Entra sends group object IDs unless Token configuration emits sAMAccountName or cloud display names. Map those values in OIDC Global > Group Mappings. Set this to "roles" to use App Roles instead.']),
+				$this->settingsOption('url', 'oidcEntraDiscoveryUrl', ['label' => 'Discovery URL Override', 'placeholder' => 'https://login.microsoftonline.com/{tenant}/v2.0/.well-known/openid-configuration', 'help' => 'Leave empty to build it from the tenant ID']),
+				$this->settingsOption('html', 'Entra Redirect URI', ['label' => 'Redirect URI', 'html' => '<span lang="en">Add this as a Web redirect URI on the app registration:</span><br/><code>' . htmlspecialchars($this->getOIDCRedirectUri('entra')) . '</code>']),
+				$this->settingsOption('button', 'testOIDCEntra', ['label' => 'Test Connection', 'icon' => 'fa fa-plug', 'text' => 'Test', 'attr' => 'onclick="testOIDCConnection(\'entra\')"']),
 			],
 			'OIDC: Authentik' => [
 				$this->settingsOption('enable', 'oidcAuthentikEnabled', ['label' => 'Enable Authentik']),
@@ -3969,6 +3988,9 @@ class Organizr
 					}
 				}
 				// End 2FA
+				if (is_array($authSuccess) && !empty($authSuccess['photo']) && $this->canSyncUserAvatar($result['image'] ?? '')) {
+					$this->saveUserAvatar($result, $authSuccess['photo']);
+				}
 				// authentication passed - 1) mark active and update token
 				$createToken = $this->createToken($result['username'], $result['email'], $days);
 				if ($createToken) {
@@ -6672,8 +6694,8 @@ class Organizr
 	{
 		try {
 			if (!empty($this->config['jellyfinURL']) && !empty($this->config['jellyfinToken'])) {
-				$url = $this->qualifyURL($this->config['jellyfinURL']) . '/Users?api_key=' . $this->config['jellyfinToken'];
-				$headers = array();
+				$url = $this->qualifyURL($this->config['jellyfinURL']) . '/Users';
+				$headers = $this->jellyfinApiHeaders();
 				$response = Requests::get($url, $headers);
 				if ($response->success) {
 					$users = json_decode($response->body, true);
