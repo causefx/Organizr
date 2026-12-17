@@ -66,10 +66,10 @@ trait JellyfinHomepageItem
 			return false;
 		}
 		$url = $this->qualifyURL($this->config['jellyfinURL']);
-		$url = $url . "/Users?api_key=" . $this->config['jellyfinToken'];
+		$url = $url . "/Users";
 		$options = $this->requestOptions($url, null, $this->config['jellyfinDisableCertCheck'], $this->config['jellyfinUseCustomCertificate']);
 		try {
-			$response = Requests::get($url, [], $options);
+			$response = Requests::get($url, $this->jellyfinApiHeaders(), $options);
 			if ($response->success) {
 				$json = json_decode($response->body);
 				if (is_array($json) || is_object($json)) {
@@ -174,10 +174,10 @@ trait JellyfinHomepageItem
 			return false;
 		}
 		$url = $this->qualifyURL($this->config['jellyfinURL']);
-		$url = $url . '/Sessions?api_key=' . $this->config['jellyfinToken'] . '&Fields=Overview,People,Genres,CriticRating,Studios,Taglines';
+		$url = $url . '/Sessions?Fields=Overview,People,Genres,CriticRating,Studios,Taglines';
 		$options = $this->requestOptions($url, $this->config['homepageStreamRefresh'], $this->config['jellyfinDisableCertCheck'], $this->config['jellyfinUseCustomCertificate']);
 		try {
-			$response = Requests::get($url, [], $options);
+			$response = Requests::get($url, $this->jellyfinApiHeaders(), $options);
 			if ($response->success) {
 				$items = array();
 				$jellyfin = json_decode($response->body, true);
@@ -215,8 +215,8 @@ trait JellyfinHomepageItem
 				$username = strtolower($this->user['username']);
 			}
 			// Get A User
-			$userIds = $url . "/Users?api_key=" . $this->config['jellyfinToken'];
-			$response = Requests::get($userIds, [], $options);
+			$userIds = $url . "/Users";
+			$response = Requests::get($userIds, $this->jellyfinApiHeaders(), $options);
 			if ($response->success) {
 				$jellyfin = json_decode($response->body, true);
 				foreach ($jellyfin as $value) { // Scan for admin user
@@ -229,12 +229,12 @@ trait JellyfinHomepageItem
 						break;
 					}
 				}
-				$url = $url . '/Users/' . $userId . '/Items/Latest?EnableImages=true&Limit=' . $this->config['homepageRecentLimit'] . '&api_key=' . $this->config['jellyfinToken'] . ($showPlayed ? '' : '&IsPlayed=false') . '&Fields=Overview,People,Genres,CriticRating,Studios,Taglines';
+				$url = $url . '/Users/' . $userId . '/Items/Latest?EnableImages=true&Limit=' . $this->config['homepageRecentLimit'] . ($showPlayed ? '' : '&IsPlayed=false') . '&Fields=Overview,People,Genres,CriticRating,Studios,Taglines';
 			} else {
 				$this->setAPIResponse('error', 'Jellyfin Error Occurred', 500);
 				return false;
 			}
-			$response = Requests::get($url, [], $options);
+			$response = Requests::get($url, $this->jellyfinApiHeaders(), $options);
 			if ($response->success) {
 				$items = array();
 				$jellyfin = json_decode($response->body, true);
@@ -277,8 +277,8 @@ trait JellyfinHomepageItem
 				$username = strtolower($this->user['username']);
 			}
 			// Get A User
-			$userIds = $url . "/Users?api_key=" . $this->config['jellyfinToken'];
-			$response = Requests::get($userIds, [], $options);
+			$userIds = $url . "/Users";
+			$response = Requests::get($userIds, $this->jellyfinApiHeaders(), $options);
 			if ($response->success) {
 				$jellyfin = json_decode($response->body, true);
 				foreach ($jellyfin as $value) { // Scan for admin user
@@ -291,12 +291,12 @@ trait JellyfinHomepageItem
 						break;
 					}
 				}
-				$url = $url . '/Users/' . $userId . '/Items/' . $key . '?EnableImages=true&Limit=' . $this->config['homepageRecentLimit'] . '&api_key=' . $this->config['jellyfinToken'] . ($showPlayed ? '' : '&IsPlayed=false') . '&Fields=Overview,People,Genres,CriticRating,Studios,Taglines';
+				$url = $url . '/Users/' . $userId . '/Items/' . $key . '?EnableImages=true&Limit=' . $this->config['homepageRecentLimit'] . ($showPlayed ? '' : '&IsPlayed=false') . '&Fields=Overview,People,Genres,CriticRating,Studios,Taglines';
 			} else {
 				$this->setAPIResponse('error', 'Jellyfin Error Occurred', 500);
 				return false;
 			}
-			$response = Requests::get($url, [], $options);
+			$response = Requests::get($url, $this->jellyfinApiHeaders(), $options);
 			if ($response->success) {
 				$items = array();
 				$jellyfin = json_decode($response->body, true);

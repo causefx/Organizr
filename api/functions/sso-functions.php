@@ -196,6 +196,38 @@ trait SSOFunctions
 		}
 	}
 
+	public function jellyfinAuthorizationHeader($deviceId = 'Organizr_SSO', $token = null)
+	{
+		// Jellyfin 10.11 rejects the legacy X-Emby-Authorization header and api_key query
+		// parameter unless EnableLegacyAuthorization is on, so always use Authorization.
+		$header = 'MediaBrowser Client="Organizr Jellyfin Tab", Device="Organizr_PHP", DeviceId="' . $deviceId . '", Version="1.0"';
+		return $token ? $header . ', Token="' . $token . '"' : $header;
+	}
+
+	public function jellyfinApiHeaders()
+	{
+		return [
+			'Authorization' => $this->jellyfinAuthorizationHeader('Organizr', $this->config['jellyfinToken']),
+			'Accept' => 'application/json',
+		];
+	}
+
+	public function buildJellyfinSSOCookies($auth, $ssoUrl)
+	{
+		$key = 'user-' . $auth['User']['Id'] . '-' . $auth['ServerId'];
+		return [
+			$key => json_encode($auth['User']),
+			'jellyfin_credentials' => json_encode([
+				'Servers' => [[
+					'ManualAddress' => $ssoUrl,
+					'Id' => $auth['ServerId'],
+					'UserId' => $auth['User']['Id'],
+					'AccessToken' => $auth['AccessToken'],
+				]],
+			], JSON_UNESCAPED_SLASHES),
+		];
+	}
+
 	public function getJellyfinToken($username, $password)
 	{
 		$token = null;
@@ -203,7 +235,7 @@ trait SSOFunctions
 			$url = $this->qualifyURL($this->config['jellyfinURL']);
 			$ssoUrl = $this->qualifyURL($this->config['jellyfinSSOURL']);
 			$headers = array(
-				'X-Emby-Authorization' => 'MediaBrowser Client="Organizr Jellyfin Tab", Device="Organizr_PHP", DeviceId="Organizr_SSO", Version="1.0"',
+				'Authorization' => $this->jellyfinAuthorizationHeader(),
 				"Accept" => "application/json",
 				"Content-Type" => "application/json",
 				"X-Forwarded-For" => $this->userIP()
@@ -218,10 +250,7 @@ trait SSOFunctions
 			if ($response->success) {
 				$token = json_decode($response->body, true);
 				$this->setLoggerChannel('JellyFin')->info('Grabbed token');
-				$key = 'user-' . $token['User']['Id'] . '-' . $token['ServerId'];
-				$jellyfin[$key] = json_encode($token['User']);
-				$jellyfin['jellyfin_credentials'] = '{"Servers":[{"ManualAddress":"' . $ssoUrl . '","Id":"' . $token['ServerId'] . '","UserId":"' . $token['User']['Id'] . '","AccessToken":"' . $token['AccessToken'] . '"}]}';
-				return $jellyfin;
+				return $this->buildJellyfinSSOCookies($token, $ssoUrl);
 			} else {
 				$this->setLoggerChannel('JellyFin')->warning('JellyFin did not return Token');
 			}
