@@ -1198,6 +1198,10 @@ input#inviteCodeInput {
   background: #0078d4;
 }
 
+.bg-oidc-synology {
+  background: #2c6fb7;
+}
+
 .bg-oidc-authentik {
   background: #fd4b2d;
 }

@@ -42,6 +42,13 @@ trait OIDCFunctions
 			'supportsEndSession' => true,
 			'rolesAsObject' => true,
 		],
+		'synology' => [
+			'label' => 'Synology SSO',
+			'configPrefix' => 'oidcSynology',
+			'defaultGroupClaim' => 'groups',
+			'supportsEndSession' => false,
+			'icon' => 'mdi-server-network',
+		],
 	];
 
 	/**
@@ -322,7 +329,10 @@ trait OIDCFunctions
 	{
 		$config = $this->getOIDCProviderConfig($provider);
 		$groupClaim = $config['groupClaim'] ?? $this->config['oidcGroupClaimName'];
-		$groups = $claims[$groupClaim] ?? [];
+		if (!array_key_exists($groupClaim, $claims)) {
+			return null;
+		}
+		$groups = $claims[$groupClaim];
 		// Handle Zitadel's role format (object keys)
 		if ($provider === 'zitadel' && ($config['rolesAsObject'] ?? false)) {
 			if (is_array($groups) && !empty($groups) && !isset($groups[0])) {
@@ -337,30 +347,62 @@ trait OIDCFunctions
 	}
 
 	/**
+	 * Group mappings and update behaviour for a provider. Providers can set their own; otherwise the
+	 * defaults under OIDC Global apply.
+	 */
+	public function getOIDCGroupSettings($provider = null)
+	{
+		$prefix = $provider ? ($this->oidcProviders[$provider]['configPrefix'] ?? null) : null;
+		$mappings = $prefix ? trim((string)($this->config[$prefix . 'GroupMappings'] ?? '')) : '';
+		if ($mappings === '' || $mappings === '{}') {
+			$mappings = (string)($this->config['oidcGroupMappings'] ?? '{}');
+		}
+		$update = $prefix ? ($this->config[$prefix . 'UpdateGroupsOnLogin'] ?? 'global') : 'global';
+		return [
+			'mappings' => json_decode($mappings, true) ?: [],
+			'update' => ($update === 'on' || $update === 'off') ? $update === 'on' : (bool)($this->config['oidcUpdateGroupsOnLogin'] ?? false),
+			'mode' => $this->config['oidcGroupMappingMode'] ?? 'first',
+		];
+	}
+
+	/**
+	 * Names a group can be matched by, most specific first: as sent, without a leading slash
+	 * (Keycloak), the last path segment, and without a DOMAIN\ prefix or @domain suffix
+	 * (Active Directory / LDAP groups from Synology and similar).
+	 */
+	public function getOIDCGroupNameVariants($group)
+	{
+		$group = trim((string)$group);
+		$variants = [$group, ltrim($group, '/')];
+		$segments = explode('/', ltrim($group, '/'));
+		$variants[] = end($segments);
+		foreach ($variants as $variant) {
+			if (strpos($variant, '\\') !== false) {
+				$variants[] = substr(strrchr($variant, '\\'), 1);
+			}
+			if (strpos($variant, '@') !== false) {
+				$variants[] = strstr($variant, '@', true);
+			}
+		}
+		return array_values(array_unique(array_filter($variants, 'strlen')));
+	}
+
+	/**
 	 * Map OIDC groups to Organizr group ID
 	 */
-	public function mapOIDCGroupToOrganizr($oidcGroups)
+	public function mapOIDCGroupToOrganizr($oidcGroups, $provider = null)
 	{
-		$mappings = json_decode($this->config['oidcGroupMappings'] ?? '{}', true) ?: [];
-		$mode = $this->config['oidcGroupMappingMode'] ?? 'first';
+		$settings = $this->getOIDCGroupSettings($provider);
+		$mappings = array_change_key_case($settings['mappings'], CASE_LOWER);
+		$mode = $settings['mode'];
 		$matchedGroups = [];
-		foreach ($oidcGroups as $oidcGroup) {
-			// Direct match
-			if (isset($mappings[$oidcGroup])) {
-				$matchedGroups[] = (int)$mappings[$oidcGroup];
-				continue;
-			}
-			// Try matching without leading slash (Keycloak nested groups)
-			$stripped = ltrim($oidcGroup, '/');
-			if (isset($mappings[$stripped])) {
-				$matchedGroups[] = (int)$mappings[$stripped];
-				continue;
-			}
-			// Try matching last segment only
-			$segments = explode('/', $stripped);
-			$lastSegment = end($segments);
-			if (isset($mappings[$lastSegment])) {
-				$matchedGroups[] = (int)$mappings[$lastSegment];
+		foreach ((array)$oidcGroups as $oidcGroup) {
+			foreach ($this->getOIDCGroupNameVariants($oidcGroup) as $variant) {
+				$key = strtolower($variant);
+				if (isset($mappings[$key])) {
+					$matchedGroups[] = (int)$mappings[$key];
+					break;
+				}
 			}
 		}
 		if (empty($matchedGroups)) {
@@ -399,7 +441,8 @@ trait OIDCFunctions
 	public function createOrLinkOIDCUser($provider, $userInfo, $oidcGroups)
 	{
 		$email = $userInfo['email'] ?? '';
-		$username = $userInfo['preferred_username'] ?? $userInfo['name'] ?? $userInfo['sub'] ?? '';
+		// Synology SSO Server sends the account name as `username` instead of `preferred_username`
+		$username = $userInfo['preferred_username'] ?? $userInfo['username'] ?? $userInfo['name'] ?? $userInfo['sub'] ?? '';
 		// Entra ID only sends `email` when the mail attribute is set; the UPN is usually the address
 		if ($email === '' && filter_var($userInfo['preferred_username'] ?? '', FILTER_VALIDATE_EMAIL)) {
 			$email = $userInfo['preferred_username'];
@@ -409,7 +452,13 @@ trait OIDCFunctions
 			$this->setLoggerChannel('OIDC')->warning('No username available from OIDC claims');
 			return null;
 		}
-		$groupId = $this->mapOIDCGroupToOrganizr($oidcGroups);
+		$groupSettings = $this->getOIDCGroupSettings($provider);
+		$groupId = $this->mapOIDCGroupToOrganizr($oidcGroups ?? [], $provider);
+		$syncGroups = $groupSettings['update'];
+		if ($syncGroups && $oidcGroups === null) {
+			// Entra leaves the claim out when a user is in no groups, so this still counts as "no groups"
+			$this->setLoggerChannel('OIDC')->warning($provider . ' sent no group claim for ' . $username . '; they get the default group. Check the scopes and group claim name if that is unexpected.');
+		}
 		$group = $this->getGroupById($groupId);
 		$groupName = $group['group'] ?? 'User';
 		// Check if user exists by username
@@ -417,7 +466,7 @@ trait OIDCFunctions
 		if ($existingUser) {
 			// Update auth_service and optionally group
 			$updates = ['auth_service' => 'oidc::' . $provider];
-			if ($this->config['oidcUpdateGroupsOnLogin']) {
+			if ($syncGroups) {
 				$updates['group_id'] = $groupId;
 				$updates['group'] = $groupName;
 			}
@@ -430,7 +479,7 @@ trait OIDCFunctions
 			$existingUser = $this->getUserByEmail($email);
 			if ($existingUser) {
 				$updates = ['auth_service' => 'oidc::' . $provider];
-				if ($this->config['oidcUpdateGroupsOnLogin']) {
+				if ($syncGroups) {
 					$updates['group_id'] = $groupId;
 					$updates['group'] = $groupName;
 				}
@@ -511,6 +560,7 @@ trait OIDCFunctions
 		}
 		// Extract groups
 		$groups = $this->extractOIDCGroups($provider, $userInfo);
+		$this->setLoggerChannel('OIDC')->info('Groups from ' . $provider, ['groups' => $groups, 'mapsTo' => $groups === null ? null : $this->mapOIDCGroupToOrganizr($groups, $provider)]);
 		// Create or link user
 		$user = $this->createOrLinkOIDCUser($provider, $userInfo, $groups);
 		if (!$user) {
