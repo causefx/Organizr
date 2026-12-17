@@ -6,28 +6,71 @@ trait OIDCFunctions
 	 * Provider registry with provider-specific configurations
 	 */
 	private $oidcProviders = [
+		'entra' => [
+			'label' => 'Microsoft Entra ID',
+			'configPrefix' => 'oidcEntra',
+			'defaultGroupClaim' => 'groups',
+			'supportsEndSession' => true,
+			// Entra's /userinfo (Microsoft Graph) omits groups, roles and preferred_username,
+			// and returns a picture URL that needs a Graph token, so use the ID token instead.
+			'claimsFromIdToken' => true,
+			'discoveryTemplate' => 'https://login.microsoftonline.com/{tenant}/v2.0/.well-known/openid-configuration',
+			'icon' => 'mdi-microsoft',
+		],
 		'authentik' => [
+			'label' => 'Authentik',
 			'configPrefix' => 'oidcAuthentik',
 			'defaultGroupClaim' => 'groups',
 			'supportsEndSession' => true,
 		],
 		'keycloak' => [
+			'label' => 'Keycloak',
 			'configPrefix' => 'oidcKeycloak',
 			'defaultGroupClaim' => 'groups',
 			'supportsEndSession' => true,
 		],
 		'pocketid' => [
+			'label' => 'PocketID',
 			'configPrefix' => 'oidcPocketid',
 			'defaultGroupClaim' => 'groups',
 			'supportsEndSession' => false,
 		],
 		'zitadel' => [
+			'label' => 'Zitadel',
 			'configPrefix' => 'oidcZitadel',
 			'defaultGroupClaim' => 'urn:zitadel:iam:org:project:roles',
 			'supportsEndSession' => true,
 			'rolesAsObject' => true,
 		],
 	];
+
+	/**
+	 * Provider options for settings select boxes
+	 */
+	public function getOIDCProviderSelectOptions()
+	{
+		$options = [['name' => 'None', 'value' => '']];
+		foreach ($this->oidcProviders as $provider => $config) {
+			$options[] = ['name' => $config['label'] ?? ucfirst($provider), 'value' => $provider];
+		}
+		return $options;
+	}
+
+	/**
+	 * Icon class for a provider's login button
+	 */
+	public function getOIDCProviderIcon($provider)
+	{
+		return $this->oidcProviders[$provider]['icon'] ?? 'mdi-account-key';
+	}
+
+	/**
+	 * Redirect URI to register with the identity provider
+	 */
+	public function getOIDCRedirectUri($provider)
+	{
+		return $this->getServerPath() . 'api/v2/oidc/' . $provider . '/callback';
+	}
 
 	/**
 	 * Get list of enabled OIDC providers
@@ -57,16 +100,22 @@ trait OIDCFunctions
 		}
 		$config = $this->oidcProviders[$provider];
 		$prefix = $config['configPrefix'];
+		$discoveryUrl = trim($this->config[$prefix . 'DiscoveryUrl'] ?? '');
+		$tenant = trim($this->config[$prefix . 'TenantId'] ?? '');
+		if ($discoveryUrl === '' && $tenant !== '' && !empty($config['discoveryTemplate'])) {
+			$discoveryUrl = str_replace('{tenant}', rawurlencode($tenant), $config['discoveryTemplate']);
+		}
 		return [
 			'provider' => $provider,
-			'name' => $this->config[$prefix . 'Name'] ?? ucfirst($provider),
+			'name' => $this->config[$prefix . 'Name'] ?? ($config['label'] ?? ucfirst($provider)),
 			'clientId' => $this->config[$prefix . 'ClientId'] ?? '',
 			'clientSecret' => ($this->config[$prefix . 'ClientSecret'] ?? ''),
-			'discoveryUrl' => $this->config[$prefix . 'DiscoveryUrl'] ?? '',
+			'discoveryUrl' => $discoveryUrl,
 			'scopes' => $this->config[$prefix . 'Scopes'] ?? 'openid,profile,email',
-			'groupClaim' => $this->config[$prefix . 'GroupClaim'] ?: ($config['defaultGroupClaim'] ?? 'groups'),
+			'groupClaim' => ($this->config[$prefix . 'GroupClaim'] ?? '') ?: ($config['defaultGroupClaim'] ?? 'groups'),
 			'supportsEndSession' => $config['supportsEndSession'] ?? false,
 			'rolesAsObject' => $config['rolesAsObject'] ?? false,
+			'claimsFromIdToken' => $config['claimsFromIdToken'] ?? false,
 		];
 	}
 
@@ -175,7 +224,7 @@ trait OIDCFunctions
 		$params = [
 			'response_type' => 'code',
 			'client_id' => $config['clientId'],
-			'redirect_uri' => $this->getServerPath() . 'api/v2/oidc/' . $provider . '/callback',
+			'redirect_uri' => $this->getOIDCRedirectUri($provider),
 			'scope' => $scopes,
 			'state' => $state,
 			'nonce' => $nonce,
@@ -204,7 +253,7 @@ trait OIDCFunctions
 		$data = [
 			'grant_type' => 'authorization_code',
 			'code' => $code,
-			'redirect_uri' => $this->getServerPath() . 'api/v2/oidc/' . $provider . '/callback',
+			'redirect_uri' => $this->getOIDCRedirectUri($provider),
 			'client_id' => $config['clientId'],
 			'client_secret' => $config['clientSecret'],
 			'code_verifier' => $codeVerifier,
@@ -351,6 +400,10 @@ trait OIDCFunctions
 	{
 		$email = $userInfo['email'] ?? '';
 		$username = $userInfo['preferred_username'] ?? $userInfo['name'] ?? $userInfo['sub'] ?? '';
+		// Entra ID only sends `email` when the mail attribute is set; the UPN is usually the address
+		if ($email === '' && filter_var($userInfo['preferred_username'] ?? '', FILTER_VALIDATE_EMAIL)) {
+			$email = $userInfo['preferred_username'];
+		}
 		$image = $userInfo['picture'] ?? '';
 		if (empty($username)) {
 			$this->setLoggerChannel('OIDC')->warning('No username available from OIDC claims');
@@ -429,14 +482,24 @@ trait OIDCFunctions
 			$this->setAPIResponse('error', 'Failed to exchange authorization code', 500);
 			return false;
 		}
-		// Get user info from userinfo endpoint or ID token
-		$userInfo = $this->getOIDCUserInfo($provider, $tokens['access_token']);
-		if (!$userInfo && !empty($tokens['id_token'])) {
+		$providerConfig = $this->getOIDCProviderConfig($provider);
+		if (!empty($providerConfig['claimsFromIdToken']) && !empty($tokens['id_token'])) {
+			// Entra's /userinfo (Microsoft Graph) omits groups, roles and preferred_username
 			$userInfo = $this->decodeOIDCIdToken($tokens['id_token']);
+		} else {
+			// Get user info from userinfo endpoint or ID token
+			$userInfo = $this->getOIDCUserInfo($provider, $tokens['access_token']);
+			if (!$userInfo && !empty($tokens['id_token'])) {
+				$userInfo = $this->decodeOIDCIdToken($tokens['id_token']);
+			}
 		}
 		if (!$userInfo) {
 			$this->setAPIResponse('error', 'Failed to get user information', 500);
 			return false;
+		}
+		// Entra ID replaces the groups claim with a Graph pointer when a user is in too many groups
+		if (empty($userInfo[$providerConfig['groupClaim']]) && isset($userInfo['_claim_names'][$providerConfig['groupClaim']])) {
+			$this->setLoggerChannel('OIDC')->warning('Group claim overage: the provider sent a reference instead of the group list. Limit the token to "Groups assigned to the application" or use App Roles (Group Claim Override = roles).');
 		}
 		// Validate nonce if present
 		$storedNonce = $_SESSION['oidc_nonce'] ?? null;

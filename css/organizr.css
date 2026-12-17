@@ -1194,6 +1194,10 @@ input#inviteCodeInput {
   background: #e5a00d;
 }
 
+.bg-oidc-entra {
+  background: #0078d4;
+}
+
 .bg-oidc-authentik {
   background: #fd4b2d;
 }

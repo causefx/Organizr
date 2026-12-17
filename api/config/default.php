@@ -785,6 +785,15 @@ return [
 	'oidcGroupMappings' => '{}',
 	'oidcGroupMappingMode' => 'first',
 	'oidcUpdateGroupsOnLogin' => false,
+	// OIDC Microsoft Entra ID Provider
+	'oidcEntraEnabled' => false,
+	'oidcEntraName' => 'Microsoft',
+	'oidcEntraTenantId' => '',
+	'oidcEntraClientId' => '',
+	'oidcEntraClientSecret' => '',
+	'oidcEntraDiscoveryUrl' => '',
+	'oidcEntraScopes' => 'openid,profile,email',
+	'oidcEntraGroupClaim' => '',
 	// OIDC Authentik Provider
 	'oidcAuthentikEnabled' => false,
 	'oidcAuthentikName' => 'Authentik',
