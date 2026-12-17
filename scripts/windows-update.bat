@@ -21,22 +21,24 @@ ECHO Running from: %~dp0
 ECHO.
 CD /d %~dp0
 
-IF "%*"=="" GOTO :master_vars
-IF "%*"=="-m" GOTO :master_vars
-IF "%*"=="-d" GOTO :dev_vars
+SET org_repo=%~2
+IF "%org_repo%"=="" SET org_repo=causefx/Organizr
+FOR /F "tokens=2 delims=/" %%a IN ("%org_repo%") DO SET org_name=%%a
+IF "%~1"=="-d" GOTO :dev_vars
+GOTO :master_vars
 
 :master_vars
 ECHO Master Branch
 SET branch=Master
-SET org_url=https://github.com/causefx/Organizr/archive/v2-master.zip
-SET orgzip_extract_name=Organizr-2-master
+SET org_url=https://github.com/%org_repo%/archive/v2-master.zip
+SET orgzip_extract_name=%org_name%-2-master
 GOTO :STARTUPDATE
 
 :dev_vars
 ECHO Dev Branch
 SET branch=Dev
-SET org_url=https://github.com/causefx/Organizr/archive/v2-develop.zip
-SET orgzip_extract_name=Organizr-2-develop
+SET org_url=https://github.com/%org_repo%/archive/v2-develop.zip
+SET orgzip_extract_name=%org_name%-2-develop
 GOTO :STARTUPDATE
 
 :STARTUPDATE

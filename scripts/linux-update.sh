@@ -25,7 +25,7 @@ fi
 SCRIPTPATH="$(cd -- "$(dirname "$0")" >/dev/null 2>&1 ; pwd -P)"
 UPGRADEPATH="$SCRIPTPATH/upgrade"
 UPGRADEFILE="$UPGRADEPATH/upgrade.zip"
-FOLDER="$UPGRADEPATH/Organizr-${BRANCH#v}"
+FOLDER="$UPGRADEPATH/${GITHUB_REPO#*/}-${BRANCH#v}"
 URL="https://github.com/$GITHUB_REPO/archive/${BRANCH}.zip"
 
 echo "Updating Organizr from $GITHUB_REPO:$BRANCH"

@@ -5,6 +5,7 @@ return [
 	'dbUsername' => '',
 	'dbPassword' => '',
 	'branch' => 'v2-master',
+	'githubRepo' => 'causefx/Organizr',
 	'authType' => 'internal',
 	'authBackend' => '',
 	'authBackendHost' => '',

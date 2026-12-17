@@ -2,6 +2,15 @@
 
 trait UpdateFunctions
 {
+	/**
+	 * GitHub repository (owner/name) that updates are checked against and downloaded from.
+	 */
+	public function getGithubRepo()
+	{
+		$repo = trim((string)($this->config['githubRepo'] ?? ''));
+		return preg_match('#^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$#', $repo) ? $repo : 'causefx/Organizr';
+	}
+
 	public function testScriptFilePermissions($script, $retest = false)
 	{
 		if (file_exists($script)) {
@@ -122,7 +131,7 @@ trait UpdateFunctions
 		ini_set('max_execution_time', 0);
 		set_time_limit(0);
 		$logFile = $this->root . DIRECTORY_SEPARATOR . 'scripts' . DIRECTORY_SEPARATOR . 'log.txt';
-		$windowsScript = $this->root . DIRECTORY_SEPARATOR . 'scripts' . DIRECTORY_SEPARATOR . 'windows-update.bat ' . $branch . ' > ' . $logFile . ' 2>&1';
+		$windowsScript = $this->root . DIRECTORY_SEPARATOR . 'scripts' . DIRECTORY_SEPARATOR . 'windows-update.bat ' . $branch . ' ' . $this->getGithubRepo() . ' > ' . $logFile . ' 2>&1';
 		$windowsUpdate = shell_exec($windowsScript);
 		$this->removeUpdateStatusFile();
 		if ($windowsUpdate) {
@@ -151,7 +160,7 @@ trait UpdateFunctions
 		set_time_limit(0);
 		$logFile = $this->root . DIRECTORY_SEPARATOR . 'scripts' . DIRECTORY_SEPARATOR . 'log.txt';
 		$script = $this->root . DIRECTORY_SEPARATOR . 'scripts' . DIRECTORY_SEPARATOR . 'linux-update.sh';
-		$scriptExec = $script . ' ' . $branch . ' > ' . $logFile . ' 2>&1';
+		$scriptExec = 'GITHUB_REPO=' . escapeshellarg($this->getGithubRepo()) . ' ' . $script . ' ' . escapeshellarg($branch) . ' > ' . $logFile . ' 2>&1';
 		$checkScript = $this->testScriptFilePermissions($script);
 		if (!$checkScript) {
 			$this->setResponse(500, 'Update script permissions error');
@@ -184,9 +193,10 @@ trait UpdateFunctions
 		if ($notWritable == false) {
 			ini_set('max_execution_time', 0);
 			set_time_limit(0);
-			$url = 'https://github.com/causefx/Organizr/archive/' . $branch . '.zip';
+			$url = 'https://github.com/' . $this->getGithubRepo() . '/archive/' . $branch . '.zip';
 			$file = "upgrade.zip";
-			$source = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'upgrade' . DIRECTORY_SEPARATOR . 'Organizr-' . str_replace('v2', '2', $branch) . DIRECTORY_SEPARATOR;
+			$repoName = explode('/', $this->getGithubRepo())[1];
+			$source = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'upgrade' . DIRECTORY_SEPARATOR . $repoName . '-' . str_replace('v2', '2', $branch) . DIRECTORY_SEPARATOR;
 			$cleanup = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . "upgrade" . DIRECTORY_SEPARATOR;
 			$destination = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR;
 			switch ($stage) {
