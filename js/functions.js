@@ -17007,6 +17007,7 @@ function OrganizrApiError(xhr, secondaryMessage = null) {
   return false;
 }
 function checkForUpdates() {
+  checkOIDCSecretExpiry();
   if (
     activeInfo.user.loggedin &&
     activeInfo.user.groupID <= 1 &&
@@ -17016,6 +17017,27 @@ function checkForUpdates() {
     checkCommitLoad();
     checkPluginUpdates();
   }
+}
+function checkOIDCSecretExpiry() {
+  // Only filled in for admins
+  var expiry = activeInfo.settings.misc.oidcSecretExpiry || {};
+  $.each(expiry, function (provider, info) {
+    if (info.days > 30) {
+      return;
+    }
+    var text =
+      info.days < 0
+        ? window.lang.translate("The client secret expired on") + " " + info.expires
+        : window.lang.translate("The client secret expires on") + " " + info.expires + " (" + info.days + " " + window.lang.translate("days") + ")";
+    messageSingle(
+      info.name + " " + window.lang.translate("sign-in"),
+      text + ". " + window.lang.translate("Create a new one and update it under Settings > SSO."),
+      activeInfo.settings.notifications.position,
+      "#FFF",
+      info.days < 0 ? "error" : "warning",
+      "600000"
+    );
+  });
 }
 
 function loadJavascript(script = null, defer = false) {
