@@ -17,3 +17,6 @@
 *.RTF	 diff=astextplain
 *.css linguist-language=PHP
 bower_components/* linguist-vendored
+
+# Shell scripts must keep LF endings to run on Linux
+*.sh text eol=lf
