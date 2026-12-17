@@ -125,6 +125,8 @@ plugins/plugin_files/*
 !plugins/plugin_files/index.html
 plugins/images/userTabs/*
 !plugins/images/userTabs/index.html
+plugins/images/userAvatars/*
+!plugins/images/userAvatars/index.html
 plugins/images/faviconCustom/*
 !plugins/images/faviconCustom/placeFavIconsHere.txt
 api/v2/routes/custom/*

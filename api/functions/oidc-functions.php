@@ -16,6 +16,8 @@ trait OIDCFunctions
 			'claimsFromIdToken' => true,
 			'discoveryTemplate' => 'https://login.microsoftonline.com/{tenant}/v2.0/.well-known/openid-configuration',
 			'icon' => 'mdi-microsoft',
+			// Profile photo comes from Microsoft Graph (needs the User.Read scope)
+			'photoUrl' => 'https://graph.microsoft.com/v1.0/me/photos/240x240/$value',
 		],
 		'authentik' => [
 			'label' => 'Authentik',
@@ -518,10 +520,65 @@ trait OIDCFunctions
 			return false;
 		}
 		// Create Organizr token
+		$this->syncOIDCAvatar($provider, $user, $userInfo, $tokens['access_token']);
 		$this->createToken($user['username'], $user['email'], $this->config['rememberMeDays']);
 		$this->setLoggerChannel('OIDC')->info('OIDC login successful: ' . $user['username']);
 		$this->ssoCheckOIDC($user, $userInfo);
 		return $user;
+	}
+
+	/**
+	 * Use the identity provider's profile photo as the Organizr picture
+	 */
+	public function syncOIDCAvatar($provider, $user, $claims, $accessToken)
+	{
+		$result = $this->syncOIDCProviderAvatar($provider, $user, $claims, $accessToken);
+		if ($result || !($this->config['syncUserAvatars'] ?? true) || !($this->config['syncUserAvatarsFromDirectory'] ?? true) || ($this->config['authBackend'] ?? '') !== 'ldap') {
+			return $result;
+		}
+		// The provider had no picture; use the directory's
+		$current = $this->getUserById($user['id']);
+		if (!$current || !$this->canSyncUserAvatar($current['image'] ?? '', [$claims['picture'] ?? null])) {
+			return false;
+		}
+		$names = [$current['username'] ?? '', $current['email'] ?? ''];
+		foreach (['username', 'preferred_username', 'upn', 'email'] as $claim) {
+			if (!empty($claims[$claim]) && is_string($claims[$claim])) {
+				$names[] = $claims[$claim];
+			}
+		}
+		$photo = $this->getLDAPUserPhoto($names);
+		return $photo ? $this->saveUserAvatar($current, $photo) : false;
+	}
+
+	/**
+	 * Picture from the identity provider itself (Microsoft Graph for Entra ID, otherwise the picture claim)
+	 */
+	private function syncOIDCProviderAvatar($provider, $user, $claims, $accessToken)
+	{
+		$current = $this->getUserById($user['id']);
+		if (!$current || !$this->canSyncUserAvatar($current['image'] ?? '', [$claims['picture'] ?? null])) {
+			return false;
+		}
+		$photoUrl = $this->oidcProviders[$provider]['photoUrl'] ?? null;
+		if ($photoUrl) {
+			try {
+				$response = Requests::get($photoUrl, ['Authorization' => 'Bearer ' . $accessToken], ['timeout' => 10]);
+				if ($response->success) {
+					return $this->saveUserAvatar($current, $response->body);
+				}
+				if (in_array($response->status_code, [401, 403])) {
+					$this->setLoggerChannel('OIDC')->notice('No permission to read the profile photo. Add User.Read to the scopes and grant it on the app registration.');
+				}
+			} catch (Requests_Exception $e) {
+				$this->setLoggerChannel('OIDC')->debug('Profile photo request failed: ' . $e->getMessage());
+			}
+			return false;
+		}
+		if (!empty($claims['picture']) && is_string($claims['picture'])) {
+			return $this->saveUserAvatarFromUrl($current, $claims['picture']);
+		}
+		return false;
 	}
 
 	/**

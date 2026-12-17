@@ -57,6 +57,28 @@ if ($Organizr->isLocalOrServer() && $Organizr->hasDB()) {
 		}
 	}
 	// End Auto-backup Cron
+	// Profile picture refresh Cron
+	if (($Organizr->config['avatarSyncCronEnabled'] ?? false) && ($Organizr->config['avatarSyncCronSchedule'] ?? '')) {
+		try {
+			$schedule = new Cron\CronExpression($Organizr->config['avatarSyncCronSchedule']);
+			$scheduler->call(
+				function () use ($Organizr) {
+					$Organizr->log('Cron')->debug('Running cron job', ['function' => 'Profile picture refresh']);
+					return $Organizr->syncAllUserAvatarsFromDirectory();
+				})
+				->then(function ($output) use ($Organizr) {
+					$Organizr->log('Cron')->debug('Completed cron job', [
+						'output' => $output,
+					]);
+				})
+				->at($Organizr->config['avatarSyncCronSchedule']);
+		} catch (InvalidArgumentException $e) {
+			$Organizr->log('Cron')->warning('Cron schedule has failed validation', ['schedule' => $Organizr->config['avatarSyncCronSchedule']]);
+		} catch (Exception $e) {
+			$Organizr->log('Cron')->error($e);
+		}
+	}
+	// End Profile picture refresh Cron
 	// Add plugin cron
 	$Organizr->log('Cron')->debug('Checking if any plugins have cron jobs');
 	foreach ($GLOBALS['cron'] as $cronJob) {
