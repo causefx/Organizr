@@ -2,32 +2,79 @@
 
 trait OIDCFunctions
 {
+	private $oidcLastError = null;
+
 	/**
 	 * Provider registry with provider-specific configurations
 	 */
 	private $oidcProviders = [
+		'entra' => [
+			'label' => 'Microsoft Entra ID',
+			'configPrefix' => 'oidcEntra',
+			'defaultGroupClaim' => 'groups',
+			'supportsEndSession' => true,
+			// Entra's /userinfo (Microsoft Graph) omits groups, roles and preferred_username,
+			// and returns a picture URL that needs a Graph token, so use the ID token instead.
+			'claimsFromIdToken' => true,
+			'discoveryTemplate' => 'https://login.microsoftonline.com/{tenant}/v2.0/.well-known/openid-configuration',
+			'icon' => 'mdi-microsoft',
+			// Groups come from Graph when they don't fit in the token (group claim overage)
+			'groupsFromGraph' => true,
+		],
 		'authentik' => [
+			'label' => 'Authentik',
 			'configPrefix' => 'oidcAuthentik',
 			'defaultGroupClaim' => 'groups',
 			'supportsEndSession' => true,
 		],
 		'keycloak' => [
+			'label' => 'Keycloak',
 			'configPrefix' => 'oidcKeycloak',
 			'defaultGroupClaim' => 'groups',
 			'supportsEndSession' => true,
 		],
 		'pocketid' => [
+			'label' => 'PocketID',
 			'configPrefix' => 'oidcPocketid',
 			'defaultGroupClaim' => 'groups',
 			'supportsEndSession' => false,
 		],
 		'zitadel' => [
+			'label' => 'Zitadel',
 			'configPrefix' => 'oidcZitadel',
 			'defaultGroupClaim' => 'urn:zitadel:iam:org:project:roles',
 			'supportsEndSession' => true,
 			'rolesAsObject' => true,
 		],
 	];
+
+	/**
+	 * Provider options for settings select boxes
+	 */
+	public function getOIDCProviderSelectOptions()
+	{
+		$options = [['name' => 'None', 'value' => '']];
+		foreach ($this->oidcProviders as $provider => $config) {
+			$options[] = ['name' => $config['label'] ?? ucfirst($provider), 'value' => $provider];
+		}
+		return $options;
+	}
+
+	/**
+	 * Icon class for a provider's login button
+	 */
+	public function getOIDCProviderIcon($provider)
+	{
+		return $this->oidcProviders[$provider]['icon'] ?? 'mdi-account-key';
+	}
+
+	/**
+	 * Redirect URI to register with the identity provider
+	 */
+	public function getOIDCRedirectUri($provider)
+	{
+		return $this->getServerPath() . 'api/v2/oidc/' . $provider . '/callback';
+	}
 
 	/**
 	 * Get list of enabled OIDC providers
@@ -57,16 +104,22 @@ trait OIDCFunctions
 		}
 		$config = $this->oidcProviders[$provider];
 		$prefix = $config['configPrefix'];
+		$discoveryUrl = trim($this->config[$prefix . 'DiscoveryUrl'] ?? '');
+		$tenant = trim($this->config[$prefix . 'TenantId'] ?? '');
+		if ($discoveryUrl === '' && $tenant !== '' && !empty($config['discoveryTemplate'])) {
+			$discoveryUrl = str_replace('{tenant}', rawurlencode($tenant), $config['discoveryTemplate']);
+		}
 		return [
 			'provider' => $provider,
-			'name' => $this->config[$prefix . 'Name'] ?? ucfirst($provider),
+			'name' => $this->config[$prefix . 'Name'] ?? ($config['label'] ?? ucfirst($provider)),
 			'clientId' => $this->config[$prefix . 'ClientId'] ?? '',
 			'clientSecret' => ($this->config[$prefix . 'ClientSecret'] ?? ''),
-			'discoveryUrl' => $this->config[$prefix . 'DiscoveryUrl'] ?? '',
+			'discoveryUrl' => $discoveryUrl,
 			'scopes' => $this->config[$prefix . 'Scopes'] ?? 'openid,profile,email',
-			'groupClaim' => $this->config[$prefix . 'GroupClaim'] ?: ($config['defaultGroupClaim'] ?? 'groups'),
+			'groupClaim' => ($this->config[$prefix . 'GroupClaim'] ?? '') ?: ($config['defaultGroupClaim'] ?? 'groups'),
 			'supportsEndSession' => $config['supportsEndSession'] ?? false,
 			'rolesAsObject' => $config['rolesAsObject'] ?? false,
+			'claimsFromIdToken' => $config['claimsFromIdToken'] ?? false,
 		];
 	}
 
@@ -138,9 +191,16 @@ trait OIDCFunctions
 		$storedState = $_SESSION['oidc_state'] ?? null;
 		$storedProvider = $_SESSION['oidc_state_provider'] ?? null;
 		$stateTime = $_SESSION['oidc_state_time'] ?? 0;
+		if ($storedState === null) {
+			// Already used (e.g. the callback page was reloaded) or the session cookie was lost
+			$this->setLoggerChannel('OIDC')->warning('OIDC state missing: callback reused or session lost');
+			$this->oidcLastError = 'This sign-in link was already used or your session ended. Please start the sign-in again.';
+			return false;
+		}
 		// State expires after 10 minutes
 		if (time() - $stateTime > 600) {
 			$this->setLoggerChannel('OIDC')->warning('OIDC state expired');
+			$this->oidcLastError = 'The sign-in took longer than 10 minutes. Please start it again.';
 			return false;
 		}
 		if (!hash_equals($storedState ?? '', $state) || $storedProvider !== $provider) {
@@ -175,7 +235,7 @@ trait OIDCFunctions
 		$params = [
 			'response_type' => 'code',
 			'client_id' => $config['clientId'],
-			'redirect_uri' => $this->getServerPath() . 'api/v2/oidc/' . $provider . '/callback',
+			'redirect_uri' => $this->getOIDCRedirectUri($provider),
 			'scope' => $scopes,
 			'state' => $state,
 			'nonce' => $nonce,
@@ -204,7 +264,7 @@ trait OIDCFunctions
 		$data = [
 			'grant_type' => 'authorization_code',
 			'code' => $code,
-			'redirect_uri' => $this->getServerPath() . 'api/v2/oidc/' . $provider . '/callback',
+			'redirect_uri' => $this->getOIDCRedirectUri($provider),
 			'client_id' => $config['clientId'],
 			'client_secret' => $config['clientSecret'],
 			'code_verifier' => $codeVerifier,
@@ -220,6 +280,7 @@ trait OIDCFunctions
 				return $tokens;
 			}
 			$this->setLoggerChannel('OIDC')->warning('Token exchange failed: ' . $response->body);
+			$this->oidcLastError = $this->describeOIDCTokenError($config['name'], json_decode($response->body, true));
 			return null;
 		} catch (Requests_Exception $e) {
 			$this->setLoggerChannel('OIDC')->error($e);
@@ -351,6 +412,10 @@ trait OIDCFunctions
 	{
 		$email = $userInfo['email'] ?? '';
 		$username = $userInfo['preferred_username'] ?? $userInfo['name'] ?? $userInfo['sub'] ?? '';
+		// Entra ID only sends `email` when the mail attribute is set; the UPN is usually the address
+		if ($email === '' && filter_var($userInfo['preferred_username'] ?? '', FILTER_VALIDATE_EMAIL)) {
+			$email = $userInfo['preferred_username'];
+		}
 		$image = $userInfo['picture'] ?? '';
 		if (empty($username)) {
 			$this->setLoggerChannel('OIDC')->warning('No username available from OIDC claims');
@@ -414,29 +479,116 @@ trait OIDCFunctions
 	}
 
 	/**
+	 * Turn an OAuth token error into something a person can act on. The full response is in the log.
+	 */
+	public function describeOIDCTokenError($providerName, $body)
+	{
+		$code = is_array($body) ? (string)($body['error'] ?? '') : '';
+		$description = is_array($body) ? (string)($body['error_description'] ?? '') : '';
+		// Entra appends trace and correlation IDs; keep the first sentence or two
+		$description = trim(preg_split('/\s+Trace ID:/', $description)[0]);
+		$codes = is_array($body) ? ($body['error_codes'] ?? []) : [];
+		if (in_array(7000222, $codes)) {
+			return 'The client secret for ' . $providerName . ' has expired. An administrator needs to create a new one and update it in Organizr.';
+		}
+		if (in_array(7000215, $codes) || $code === 'invalid_client') {
+			return 'Organizr\'s client ID or secret for ' . $providerName . ' was rejected. An administrator needs to check the provider settings. ' . $description;
+		}
+		return trim('Failed to exchange authorization code. ' . $description);
+	}
+
+	/**
+	 * Group IDs and names from Microsoft Graph, for users whose groups don't fit in the token
+	 * (needs GroupMember.Read.All). Returns null when Graph can't be read.
+	 */
+	public function getEntraGroupsFromGraph($accessToken)
+	{
+		$groups = [];
+		$url = 'https://graph.microsoft.com/v1.0/me/transitiveMemberOf/microsoft.graph.group?$select=id,displayName&$top=999';
+		try {
+			for ($page = 0; $url && $page < 10; $page++) {
+				$response = Requests::get($url, ['Authorization' => 'Bearer ' . $accessToken], ['timeout' => 15]);
+				if (!$response->success) {
+					$this->setLoggerChannel('OIDC')->debug('Could not read groups from Microsoft Graph', ['status' => $response->status_code]);
+					return null;
+				}
+				$data = json_decode($response->body, true);
+				foreach ($data['value'] ?? [] as $group) {
+					$groups[] = $group['id'];
+					if (!empty($group['displayName'])) {
+						$groups[] = $group['displayName'];
+					}
+				}
+				$url = $data['@odata.nextLink'] ?? null;
+			}
+		} catch (Requests_Exception $e) {
+			$this->setLoggerChannel('OIDC')->debug('Could not read groups from Microsoft Graph: ' . $e->getMessage());
+			return null;
+		}
+		$this->setLoggerChannel('OIDC')->info('Read ' . count($groups) . ' group IDs and names from Microsoft Graph (group claim overage)');
+		return array_values(array_unique($groups));
+	}
+
+	/**
+	 * Days until each enabled provider's client secret expires, for providers where the expiry
+	 * date is known (set by hand or by a secret rotation script).
+	 */
+	public function getOIDCSecretExpiry()
+	{
+		$result = [];
+		foreach ($this->getEnabledOIDCProviders() as $provider => $config) {
+			$date = trim((string)($this->config[$config['configPrefix'] . 'ClientSecretExpires'] ?? ''));
+			$time = $date !== '' ? strtotime($date . ' 23:59:59 UTC') : false;
+			if ($time) {
+				$result[$provider] = [
+					'name' => $this->config[$config['configPrefix'] . 'Name'] ?? ($config['label'] ?? ucfirst($provider)),
+					'expires' => gmdate('Y-m-d', $time),
+					'days' => (int)floor(($time - time()) / 86400),
+				];
+			}
+		}
+		return $result;
+	}
+
+	/**
 	 * Process OIDC callback
 	 */
 	public function processOIDCCallback($provider, $code, $state)
 	{
 		// Validate state
 		if (!$this->validateOIDCState($state, $provider)) {
-			$this->setAPIResponse('error', 'Invalid or expired state parameter', 400);
+			$this->setAPIResponse('error', $this->oidcLastError ?: 'Invalid or expired state parameter', 400);
 			return false;
 		}
 		// Exchange code for tokens
 		$tokens = $this->exchangeOIDCCode($provider, $code);
 		if (!$tokens || empty($tokens['access_token'])) {
-			$this->setAPIResponse('error', 'Failed to exchange authorization code', 500);
+			$this->setAPIResponse('error', $this->oidcLastError ?: 'Failed to exchange authorization code', 500);
 			return false;
 		}
-		// Get user info from userinfo endpoint or ID token
-		$userInfo = $this->getOIDCUserInfo($provider, $tokens['access_token']);
-		if (!$userInfo && !empty($tokens['id_token'])) {
+		$providerConfig = $this->getOIDCProviderConfig($provider);
+		if (!empty($providerConfig['claimsFromIdToken']) && !empty($tokens['id_token'])) {
+			// Entra's /userinfo (Microsoft Graph) omits groups, roles and preferred_username
 			$userInfo = $this->decodeOIDCIdToken($tokens['id_token']);
+		} else {
+			// Get user info from userinfo endpoint or ID token
+			$userInfo = $this->getOIDCUserInfo($provider, $tokens['access_token']);
+			if (!$userInfo && !empty($tokens['id_token'])) {
+				$userInfo = $this->decodeOIDCIdToken($tokens['id_token']);
+			}
 		}
 		if (!$userInfo) {
 			$this->setAPIResponse('error', 'Failed to get user information', 500);
 			return false;
+		}
+		// Entra ID replaces the groups claim with a Graph pointer when a user is in too many groups
+		if (empty($userInfo[$providerConfig['groupClaim']]) && isset($userInfo['_claim_names'][$providerConfig['groupClaim']])) {
+			$graphGroups = !empty($this->oidcProviders[$provider]['groupsFromGraph']) ? $this->getEntraGroupsFromGraph($tokens['access_token']) : null;
+			if ($graphGroups !== null) {
+				$userInfo[$providerConfig['groupClaim']] = $graphGroups;
+			} else {
+				$this->setLoggerChannel('OIDC')->warning('Group claim overage: the provider sent a reference instead of the group list. Grant GroupMember.Read.All (delegated) so Organizr can read the groups, limit the token to "Groups assigned to the application", or use App Roles (Group Claim Override = roles).');
+			}
 		}
 		// Validate nonce if present
 		$storedNonce = $_SESSION['oidc_nonce'] ?? null;
