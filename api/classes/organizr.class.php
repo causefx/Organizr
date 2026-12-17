@@ -1762,7 +1762,7 @@ class Organizr
 					'loggedin' => true,
 					'locked' => $user['locked'] ?? 0,
 					'tokenList' => $allTokens,
-					'authService' => (isset($user['auth_service'])) ? explode('::', $user['auth_service'])[0] : 'internal'
+					'authService' => $this->get2FAType($user['auth_service'] ?? null) ?: 'internal'
 				);
 			}
 		} else {
@@ -1801,7 +1801,7 @@ class Organizr
 				'loggedin' => true,
 				'locked' => $user['locked'] ?? 0,
 				'tokenList' => $allTokens,
-				'authService' => (isset($user['auth_service'])) ? explode('::', $user['auth_service'])[0] : 'internal'
+				'authService' => $this->get2FAType($user['auth_service'] ?? null) ?: 'internal'
 			);
 		}
 		return false;
@@ -3929,7 +3929,7 @@ class Organizr
 					}
 				}
 				// 2FA might go here
-				if ($result['auth_service'] !== 'internal' && strpos($result['auth_service'], '::') !== false) {
+				if ($this->get2FAType($result['auth_service'] ?? null)) {
 					$tfaProceed = true;
 					// Add check for local or not
 					if ($this->config['ignoreTFALocal'] !== false) {
