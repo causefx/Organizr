@@ -712,7 +712,7 @@ trait OrganizrFunctions
 		$providers = $this->getEnabledOIDCProviders();
 		foreach ($providers as $provider => $config) {
 			$name = htmlspecialchars($this->config[$config['configPrefix'] . 'Name'] ?? ucfirst($provider));
-			$buttons .= '<a href="javascript:void(0)" onclick="oidcStart(\'' . htmlspecialchars($provider) . '\')" class="btn btn-lg btn-block text-uppercase waves-effect waves-light bg-oidc-' . htmlspecialchars($provider) . ' text-muted"> <span>Login with ' . $name . '</span><i aria-hidden="true" class="mdi mdi-shield-key m-l-5"></i> </a>';
+			$buttons .= '<a href="javascript:void(0)" onclick="oidcStart(\'' . htmlspecialchars($provider) . '\')" class="btn btn-lg btn-block text-uppercase waves-effect waves-light bg-oidc-' . htmlspecialchars($provider) . ' text-white"> <span>Login with ' . $name . '</span><i aria-hidden="true" class="mdi mdi-account-key m-l-5"></i> </a>';
 		}
 		if (!$buttons) {
 			return '';
@@ -721,7 +721,7 @@ trait OrganizrFunctions
 		<div class="panel">
 			<div class="panel-heading bg-org" id="oidc-login-heading" role="tab">
 				<a class="panel-title" data-toggle="collapse" href="#oidc-login-collapse" data-parent="#login-panels" aria-expanded="false" aria-controls="oidc-login-collapse">
-					<i class="mdi mdi-shield-account"></i> &nbsp;
+					<i class="mdi mdi-account-key"></i> &nbsp;
 					<span class="text-uppercase fw300" lang="en">Single Sign-On</span>
 				</a>
 			</div>
