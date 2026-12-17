@@ -2401,6 +2401,7 @@ class Organizr
 			],
 			'Github' => [
 				$this->settingsOption('select', 'branch', ['label' => 'Branch', 'value' => $this->config['branch'], 'options' => $this->getBranches(), 'disabled' => $this->docker, 'help' => ($this->docker) ? 'Since you are using the Official Docker image, Change the image to change the branch' : 'Choose which branch to download from']),
+				$this->settingsOption('input', 'githubRepo', ['label' => 'Update Source', 'placeholder' => 'causefx/Organizr', 'disabled' => $this->docker, 'help' => ($this->docker) ? 'Since you are using the Official Docker image, updates come from the image' : 'GitHub repository (owner/name) that Organizr checks for updates and installs them from. Only change this if you run a fork.']),
 				$this->settingsOption('button', 'force-install-branch', ['label' => 'Force Install Branch', 'class' => 'updateNow', 'icon' => 'fa fa-download', 'text' => 'Retrieve', 'attr' => ($this->docker) ? 'title="You can just restart your docker to update"' : '', 'help' => ($this->docker) ? 'Since you are using the official Docker image, you can just restart your Docker container to update Organizr' : 'This will re-download all of the source files for Organizr']),
 			],
 			'API' => [
@@ -4555,6 +4556,7 @@ class Organizr
 				'uuid' => ($this->config['uuid']) ?? null,
 				'docker' => $this->qualifyRequest(1) ? $this->docker : '',
 				'githubCommit' => $this->qualifyRequest(1) ? $this->commit : '',
+				'githubRepo' => $this->getGithubRepo(),
 				'schema' => $this->qualifyRequest(1) ? $this->getSchema() : '',
 				'debugArea' => $this->qualifyRequest($this->config['debugAreaAuth']),
 				'debugErrors' => $this->config['debugErrors'],
