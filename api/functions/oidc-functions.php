@@ -345,6 +345,16 @@ trait OIDCFunctions
 	}
 
 	/**
+	 * auth_service holds the user's 2FA setting (e.g. "google::SECRET"), so linking an OIDC login
+	 * must leave it alone. Older versions wrote "oidc::provider" there, which made local logins ask
+	 * for a 2FA code; reset those.
+	 */
+	private function oidcLinkUpdates($user)
+	{
+		return (strpos((string)($user['auth_service'] ?? ''), 'oidc::') === 0) ? ['auth_service' => 'internal'] : [];
+	}
+
+	/**
 	 * Create or link user from OIDC claims
 	 */
 	public function createOrLinkOIDCUser($provider, $userInfo, $oidcGroups)
@@ -362,8 +372,7 @@ trait OIDCFunctions
 		// Check if user exists by username
 		$existingUser = $this->getUserByUsername($username);
 		if ($existingUser) {
-			// Update auth_service and optionally group
-			$updates = ['auth_service' => 'oidc::' . $provider];
+			$updates = $this->oidcLinkUpdates($existingUser);
 			if ($this->config['oidcUpdateGroupsOnLogin']) {
 				$updates['group_id'] = $groupId;
 				$updates['group'] = $groupName;
@@ -376,7 +385,7 @@ trait OIDCFunctions
 		if (!empty($email) && $this->config['oidcLinkExistingUsers']) {
 			$existingUser = $this->getUserByEmail($email);
 			if ($existingUser) {
-				$updates = ['auth_service' => 'oidc::' . $provider];
+				$updates = $this->oidcLinkUpdates($existingUser);
 				if ($this->config['oidcUpdateGroupsOnLogin']) {
 					$updates['group_id'] = $groupId;
 					$updates['group'] = $groupName;
@@ -401,7 +410,7 @@ trait OIDCFunctions
 			'group_id' => $groupId,
 			'image' => $image ?: $this->gravatar($email),
 			'register_date' => $this->currentTime,
-			'auth_service' => 'oidc::' . $provider,
+			'auth_service' => 'internal',
 		];
 		try {
 			$this->db->query('INSERT INTO [users]', $userInfo);

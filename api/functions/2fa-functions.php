@@ -2,6 +2,20 @@
 
 trait TwoFAFunctions
 {
+	/**
+	 * The 2FA type stored in a user's auth_service ("google::SECRET"), or null when the
+	 * user has no 2FA. Anything that isn't a supported 2FA type (e.g. "internal", or the
+	 * "oidc::provider" values older OIDC code wrote there) means no 2FA.
+	 */
+	public function get2FAType($authService)
+	{
+		$parts = explode('::', (string)$authService, 2);
+		if (count($parts) !== 2 || $parts[1] === '') {
+			return null;
+		}
+		return in_array($parts[0], ['google'], true) ? $parts[0] : null;
+	}
+
 	public function create2FA($type)
 	{
 		$result['type'] = $type;
