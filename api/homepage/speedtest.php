@@ -18,12 +18,13 @@ trait SpeedTestHomepageItem
 			'debug' => true,
 			'settings' => [
 				'Enable' => [
-					$this->settingsOption('html', null, ['override' => 6, 'label' => 'Info', 'html' => '<p>This homepage item requires <a href="https://github.com/henrywhitaker3/Speedtest-Tracker" target="_blank" rel="noreferrer noopener">Speedtest-Tracker <i class="fa fa-external-link" aria-hidden="true"></i></a> to be running on your network.</p>']),
+					$this->settingsOption('html', null, ['override' => 6, 'label' => 'Info', 'html' => '<p>This homepage item requires <a href="https://github.com/alexjustesen/speedtest-tracker" target="_blank" rel="noreferrer noopener">Speedtest Tracker <i class="fa fa-external-link" aria-hidden="true"></i></a> or <a href="https://github.com/henrywhitaker3/Speedtest-Tracker" target="_blank" rel="noreferrer noopener">Speedtest-Tracker <i class="fa fa-external-link" aria-hidden="true"></i></a> to be running on your network.</p><p>For Speedtest Tracker, add an API token with the Read Results ability. Without a token the legacy endpoint is used, which is deprecated and will be removed. See <a href="https://docs.speedtest-tracker.dev/api/deprecations" target="_blank" rel="noreferrer noopener">Deprecations <i class="fa fa-external-link" aria-hidden="true"></i></a>.</p>']),
 					$this->settingsOption('enable', 'homepageSpeedtestEnabled'),
 					$this->settingsOption('auth', 'homepageSpeedtestAuth'),
 				],
 				'Connection' => [
 					$this->settingsOption('url', 'speedtestURL'),
+					$this->settingsOption('token', 'speedtestToken', ['help' => 'Speedtest Tracker API token with the Read Results ability. Leave blank to use the legacy endpoint.']),
 					$this->settingsOption('disable-cert-check', 'speedtestDisableCertCheck'),
 					$this->settingsOption('use-custom-certificate', 'speedtestUseCustomCertificate'),
 				],
@@ -78,13 +79,23 @@ trait SpeedTestHomepageItem
 		$api = [];
 		$url = $this->qualifyURL($this->config['speedtestURL']);
 		$options = $this->requestOptions($url, null, $this->config['speedtestDisableCertCheck'], $this->config['speedtestUseCustomCertificate']);
-		$dataUrl = $url . '/api/speedtest/latest';
+		$token = $this->config['speedtestToken'] ?? '';
+		$headers = [];
+		if (!empty($token)) {
+			$dataUrl = $url . '/api/v1/results/latest?filter[status]=completed';
+			$headers = [
+				'Accept' => 'application/json',
+				'Authorization' => 'Bearer ' . $token,
+			];
+		} else {
+			$dataUrl = $url . '/api/speedtest/latest';
+		}
 		try {
-			$response = Requests::get($dataUrl, [], $options);
+			$response = Requests::get($dataUrl, $headers, $options);
 			if ($response->success) {
 				$json = json_decode($response->body, true);
 				$api['data'] = [
-					'current' => $json['data'],
+					'current' => !empty($token) ? $this->speedtestCurrentFromV1($json['data']) : $json['data'],
 				];
 				$keys = [
 					'average',
@@ -117,5 +128,22 @@ trait SpeedTestHomepageItem
 		$api = isset($api) ? $api : false;
 		$this->setAPIResponse('success', null, 200, $api);
 		return $api;
+	}
+
+	/**
+	 * Speedtest Tracker's v1 API returns speeds in bytes per second, the homepage item shows Mbit/s.
+	 */
+	public function speedtestCurrentFromV1($result)
+	{
+		$toMbits = function ($bytesPerSecond) {
+			return is_numeric($bytesPerSecond) ? round($bytesPerSecond * 8 / 1000000, 2) : null;
+		};
+		return [
+			'id' => $result['id'] ?? null,
+			'ping' => $result['ping'] ?? null,
+			'download' => $toMbits($result['download'] ?? null),
+			'upload' => $toMbits($result['upload'] ?? null),
+			'created_at' => $result['created_at'] ?? null,
+		];
 	}
 }
