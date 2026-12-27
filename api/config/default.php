@@ -614,6 +614,7 @@ return [
 	'homepageSpeedtestAuth' => '1',
 	'homepageSpeedtestRefresh' => '1800000',
 	'speedtestURL' => '',
+	'speedtestToken' => '',
 	'speedtestHeaderToggle' => true,
 	'speedtestHeader' => 'Speedtest',
 	'speedtestDisableCertCheck' => false,
